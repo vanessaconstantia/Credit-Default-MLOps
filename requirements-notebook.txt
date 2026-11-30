@@ -1,4 +1,3 @@
--r requirements.txt
 mlflow==3.18.0
 pandas
 numpy
@@ -6,3 +5,5 @@ matplotlib
 seaborn
 ipykernel
 jupyterlab
+scikit-learn
+pytest
