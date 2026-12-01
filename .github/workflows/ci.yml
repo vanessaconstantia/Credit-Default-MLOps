@@ -24,6 +24,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-notebook.txt
           pip install "dvc[gdrive]"
+          pip install --force-reinstall "cryptography==43.0.3" "pyOpenSSL==24.2.1"
 
       - name: Configure DVC Google Drive credentials
         env:
