@@ -41,3 +41,7 @@ jobs:
       - name: Run tests
         run: |
           PYTHONPATH=. pytest tests/ -v
+
+      - name: Train and evaluate models
+        run: |
+          python src/train.py
