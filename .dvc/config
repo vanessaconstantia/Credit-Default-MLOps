@@ -1,5 +1,7 @@
 [core]
-    remote = gdrive
+    remote = dagshub
 ['remote "gdrive"']
     url = gdrive://1QPBHtRuPonSMXs-87eAmHxhyPSG_-tVM
     gdrive_use_service_account = true
+['remote "dagshub"']
+    url = https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.dvc
