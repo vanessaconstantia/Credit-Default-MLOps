@@ -34,16 +34,30 @@ jobs:
           dvc remote modify --local dagshub user "$DAGSHUB_USERNAME"
           dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
 
-          echo "Testing DagsHub authentication..."
-          curl -f -u "$DAGSHUB_USERNAME:$DAGSHUB_TOKEN" \
-            "https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.dvc/files/md5/94/0b416bb13a9b24bb5c9e1589284005" \
-            -o /dev/null
-
-          echo "DagsHub authentication OK"
+          echo "DVC remote configured"
+          dvc remote list
 
       - name: Pull dataset from DVC
         run: |
-          dvc pull -r dagshub
+          dvc pull -r dagshub -v
+
+      - name: Check DagsHub secrets
+        env:
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          if [ -z "$DAGSHUB_USERNAME" ]; then
+          echo "DAGSHUB_USERNAME is EMPTY"
+          exit 1
+          fi
+
+          if [ -z "$DAGSHUB_TOKEN" ]; then
+            echo "DAGSHUB_TOKEN is EMPTY"
+            exit 1
+          fi
+
+          echo "DAGSHUB_USERNAME is set"
+          echo "DAGSHUB_TOKEN is set"
 
       - name: Run tests
         run: |
