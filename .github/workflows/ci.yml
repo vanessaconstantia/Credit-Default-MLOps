@@ -25,6 +25,24 @@ jobs:
           pip install -r requirements-notebook.txt
           pip install "dvc[http]"
 
+      - name: Check DagsHub secrets
+        env:
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          if [ -z "$DAGSHUB_USERNAME" ]; then
+            echo "DAGSHUB_USERNAME is EMPTY"
+            exit 1
+          fi
+
+          if [ -z "$DAGSHUB_TOKEN" ]; then
+            echo "DAGSHUB_TOKEN is EMPTY"
+            exit 1
+          fi
+
+          echo "DAGSHUB_USERNAME is set"
+          echo "DAGSHUB_TOKEN is set"
+
       - name: Configure DVC DagsHub credentials
         env:
           DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
@@ -40,24 +58,6 @@ jobs:
       - name: Pull dataset from DVC
         run: |
           dvc pull -r dagshub -v
-
-      - name: Check DagsHub secrets
-        env:
-          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
-          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
-        run: |
-          if [ -z "$DAGSHUB_USERNAME" ]; then
-          echo "DAGSHUB_USERNAME is EMPTY"
-          exit 1
-          fi
-
-          if [ -z "$DAGSHUB_TOKEN" ]; then
-            echo "DAGSHUB_TOKEN is EMPTY"
-            exit 1
-          fi
-
-          echo "DAGSHUB_USERNAME is set"
-          echo "DAGSHUB_TOKEN is set"
 
       - name: Run tests
         run: |
