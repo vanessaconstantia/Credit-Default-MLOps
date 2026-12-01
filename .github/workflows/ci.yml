@@ -23,25 +23,28 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-notebook.txt
-          pip install "dvc[gdrive]"
-          pip install --force-reinstall "cryptography==43.0.3" "pyOpenSSL==24.2.1"
+          pip install "dvc[http]"
 
-      - name: Configure DVC Google Drive credentials
+      - name: Configure DVC DagsHub credentials
         env:
-          GDRIVE_CREDENTIALS_DATA: ${{ secrets.GDRIVE_CREDENTIALS_DATA }}
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          echo "$GDRIVE_CREDENTIALS_DATA" > gdrive-credentials.json
-          dvc remote modify --local gdrive gdrive_use_service_account true
-          dvc remote modify --local gdrive gdrive_service_account_json_file_path "$PWD/gdrive-credentials.json"
+          dvc remote modify --local dagshub auth basic
+          dvc remote modify --local dagshub user "$DAGSHUB_USERNAME"
+          dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
 
       - name: Pull dataset from DVC
         run: |
-          dvc pull
+          dvc pull -r dagshub
 
       - name: Run tests
         run: |
           PYTHONPATH=. pytest tests/ -v
 
       - name: Train and evaluate models
+        env:
+          MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
           python src/train.py
