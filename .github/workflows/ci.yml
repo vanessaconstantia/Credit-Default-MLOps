@@ -55,6 +55,20 @@ jobs:
           echo "DVC remote configured"
           dvc remote list
 
+      - name: Debug Git and DVC state
+        run: |
+          echo "=== COMMIT ==="
+          git rev-parse HEAD
+
+          echo "=== DVC FILE ==="
+          cat data/UCI_Credit_Card.csv.dvc
+
+          echo "=== DVC CONFIG ==="
+          cat .dvc/config
+
+          echo "=== DVC REMOTES ==="
+          dvc remote list
+
       - name: Pull dataset from DVC
         run: |
           dvc pull -r dagshub -v
