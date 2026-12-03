@@ -1,4 +1,4 @@
-name: Credit Default CI
+name: Credit Default CI/CD
 
 on:
   push:
@@ -69,3 +69,34 @@ jobs:
           MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
           python src/train.py
+
+      - name: Verify model artifacts
+        run: |
+          test -f model.pkl
+          test -f model_version.txt
+
+          echo "Model artifact found:"
+          ls -lh model.pkl
+
+          echo "Registered model version:"
+          cat model_version.txt
+
+      - name: Install Docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image
+        run: |
+          docker build -t credit-default-api:${{ github.sha }} .
+
+      - name: Test Docker container
+        run: |
+          docker run -d \
+            --name credit-default-api \
+            -p 8000:8000 \
+            credit-default-api:${{ github.sha }}
+
+          sleep 10
+
+          curl --fail http://localhost:8000/health
+
+          docker stop credit-default-api

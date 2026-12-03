@@ -4,3 +4,19 @@ __pycache__/
 .ipynb_checkpoints/
 mlruns/
 mlflow/
+# ML artifacts
+model.pkl
+model_version.txt
+
+# Local MLflow
+mlflow.db
+mlruns/
+mlflow/
+
+# Local DVC config
+.dvc/config.local
+.dvc/config.local.save
+
+# Python cache
+__pycache__/
+*.pyc

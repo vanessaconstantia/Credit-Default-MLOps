@@ -1,0 +1,15 @@
+.git
+.github
+.dvc
+.dvcignore
+data
+mlruns
+mlflow
+mlflow.db
+__pycache__
+.pytest_cache
+.ipynb_checkpoints
+*.pyc
+.DS_Store
+credit_default_risk_prediction.ipynb
+tests

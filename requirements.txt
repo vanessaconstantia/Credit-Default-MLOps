@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+mlflow==3.18.0
+pandas
+numpy
+scikit-learn
+cloudpickle
+joblib

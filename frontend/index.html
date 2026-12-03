@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Credit Risk Prediction</title>
+  <link rel="stylesheet" href="/frontend/style.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="hero">
+      <div class="brand">CREDIT<span>RISK</span></div>
+      <div class="status"><span class="dot"></span> Prediction System</div>
+      <h1>Credit Default Risk<br><span>Prediction</span></h1>
+      <p>Assess the probability of credit card default using the trained machine learning model.</p>
+    </header>
+
+    <section class="card">
+      <form id="predictionForm">
+        <div class="section">
+          <div class="section-title"><span>01</span> Applicant Information</div>
+          <div class="grid four">
+            <label>Credit Limit
+              <input name="LIMIT_BAL" type="number" step="any" value="20000" required />
+            </label>
+            <label>Age
+              <input name="AGE" type="number" min="18" value="24" required />
+            </label>
+            <label>Sex
+              <select name="SEX" required>
+                <option value="1">Male</option>
+                <option value="2" selected>Female</option>
+              </select>
+            </label>
+            <label>Education
+              <select name="EDUCATION" required>
+                <option value="1">Graduate School</option>
+                <option value="2" selected>University</option>
+                <option value="3">High School</option>
+                <option value="4">Other</option>
+              </select>
+            </label>
+          </div>
+          <div class="grid one">
+            <label>Marriage
+              <select name="MARRIAGE" required>
+                <option value="1" selected>Married</option>
+                <option value="2">Single</option>
+                <option value="3">Other</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span>02</span> Payment History</div>
+          <p class="hint">Payment status for the previous six months. Use the original dataset coding.</p>
+          <div class="grid six">
+            <label>PAY 1<input name="PAY_1" type="number" value="2" required /></label>
+            <label>PAY 2<input name="PAY_2" type="number" value="2" required /></label>
+            <label>PAY 3<input name="PAY_3" type="number" value="-1" required /></label>
+            <label>PAY 4<input name="PAY_4" type="number" value="-1" required /></label>
+            <label>PAY 5<input name="PAY_5" type="number" value="-2" required /></label>
+            <label>PAY 6<input name="PAY_6" type="number" value="-2" required /></label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span>03</span> Bill Amounts</div>
+          <div class="grid six">
+            <label>Bill 1<input name="BILL_AMT1" type="number" step="any" value="3913" required /></label>
+            <label>Bill 2<input name="BILL_AMT2" type="number" step="any" value="3102" required /></label>
+            <label>Bill 3<input name="BILL_AMT3" type="number" step="any" value="689" required /></label>
+            <label>Bill 4<input name="BILL_AMT4" type="number" step="any" value="0" required /></label>
+            <label>Bill 5<input name="BILL_AMT5" type="number" step="any" value="0" required /></label>
+            <label>Bill 6<input name="BILL_AMT6" type="number" step="any" value="0" required /></label>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title"><span>04</span> Payment Amounts</div>
+          <div class="grid six">
+            <label>Payment 1<input name="PAY_AMT1" type="number" step="any" value="0" required /></label>
+            <label>Payment 2<input name="PAY_AMT2" type="number" step="any" value="689" required /></label>
+            <label>Payment 3<input name="PAY_AMT3" type="number" step="any" value="0" required /></label>
+            <label>Payment 4<input name="PAY_AMT4" type="number" step="any" value="0" required /></label>
+            <label>Payment 5<input name="PAY_AMT5" type="number" step="any" value="0" required /></label>
+            <label>Payment 6<input name="PAY_AMT6" type="number" step="any" value="0" required /></label>
+          </div>
+        </div>
+
+        <button class="predict-btn" type="submit">
+          <span>Predict Default Risk</span>
+          <span>→</span>
+        </button>
+      </form>
+    </section>
+
+    <section id="result" class="result hidden">
+      <div class="result-top">
+        <div>
+          <div class="eyebrow">Prediction Result</div>
+          <h2 id="riskLabel">—</h2>
+        </div>
+        <div id="riskBadge" class="badge">—</div>
+      </div>
+      <div class="probability">
+        <div class="prob-head">
+          <span>Probability of Default</span>
+          <strong id="probabilityText">0%</strong>
+        </div>
+        <div class="bar"><div id="probabilityBar"></div></div>
+      </div>
+      <div class="result-grid">
+        <div><span>Prediction</span><strong id="predictionText">—</strong></div>
+        <div><span>Model</span><strong>CreditDefaultBestModel</strong></div>
+      </div>
+      <button id="resetBtn" class="secondary-btn" type="button">Make Another Prediction</button>
+    </section>
+
+    <p id="error" class="error hidden"></p>
+    <footer>Credit Default Prediction • MLOps Project</footer>
+  </main>
+  <script src="/frontend/script.js"></script>
+</body>
+</html>
