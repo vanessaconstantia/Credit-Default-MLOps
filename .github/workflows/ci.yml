@@ -55,7 +55,7 @@ jobs:
           echo "DVC remote configured"
           dvc remote list
 
-      - name: Debug Git and DVC state
+      - name: Debug DVC
         run: |
           echo "=== COMMIT ==="
           git rev-parse HEAD
@@ -66,8 +66,11 @@ jobs:
           echo "=== DVC CONFIG ==="
           cat .dvc/config
 
-          echo "=== DVC REMOTES ==="
-          dvc remote list
+          echo "=== DVC REMOTE ==="
+          dvc remote get-url dagshub
+
+          echo "=== DVC VERSION ==="
+          dvc --version
 
       - name: Pull dataset from DVC
         run: |
