@@ -106,6 +106,7 @@ jobs:
 
       - name: Train and evaluate models
         env:
+          MLFLOW_TRACKING_URI: https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow
           MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
           MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
         run: |

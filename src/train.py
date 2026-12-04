@@ -1,7 +1,6 @@
 from pathlib import Path
 import os
 import joblib
-import dagshub
 
 import mlflow
 import mlflow.sklearn
@@ -32,6 +31,8 @@ MLFLOW_TRACKING_URI = os.getenv(
     "MLFLOW_TRACKING_URI",
     "https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow",
 )
+
+mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
 REGISTERED_MODEL_NAME = "CreditDefaultBestModel"
 
@@ -137,12 +138,6 @@ def main():
     # =========================
 
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-
-    dagshub.init(
-    repo_owner="vanessaconstantia",
-    repo_name="Credit-Default-MLOps",
-    mlflow=True
-    )
 
     mlflow.set_experiment(EXPERIMENT_NAME)
 
