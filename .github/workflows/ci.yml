@@ -53,7 +53,6 @@ jobs:
           dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
 
           echo "DVC remote configured"
-          dvc remote list
 
       - name: Test DagsHub DVC object access
         env:
