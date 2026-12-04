@@ -55,22 +55,23 @@ jobs:
           echo "DVC remote configured"
           dvc remote list
 
-      - name: Debug DVC
+      - name: Test DagsHub DVC object access
+        env:
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          echo "=== COMMIT ==="
-          git rev-parse HEAD
+          URL="https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.dvc/files/md5/94/0b416bb13a9b24bb5c9e1589284005"
 
-          echo "=== DVC FILE ==="
-          cat data/UCI_Credit_Card.csv.dvc
+          echo "Testing DagsHub object access..."
 
-          echo "=== DVC CONFIG ==="
-          cat .dvc/config
+          curl -sS -L \
+            -u "$DAGSHUB_USERNAME:$DAGSHUB_TOKEN" \
+            -o /tmp/dvc_test_object \
+            -w "HTTP STATUS: %{http_code}\nSIZE: %{size_download}\n" \
+            "$URL"
 
-          echo "=== DVC REMOTE ==="
-          dvc remote get-url dagshub
-
-          echo "=== DVC VERSION ==="
-          dvc --version
+          echo "Downloaded file:"
+          ls -lh /tmp/dvc_test_object
 
       - name: Pull dataset from DVC
         run: |
