@@ -64,13 +64,38 @@ jobs:
 
           echo "Testing DagsHub object access..."
 
-          curl -sS -L \
+          HTTP_CODE=$(curl -sS -L \
             -u "$DAGSHUB_USERNAME:$DAGSHUB_TOKEN" \
             -o /tmp/dvc_test_object \
-            -w "HTTP STATUS: %{http_code}\nSIZE: %{size_download}\n" \
-            "$URL"
+            -w "%{http_code}" \
+            "$URL")
 
+          echo "HTTP STATUS: $HTTP_CODE"
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "DagsHub object access failed"
+            cat /tmp/dvc_test_object
+            exit 1
+          fi
+
+          echo "Downloaded file:"
           file /tmp/dvc_test_object
+
+          echo "File size:"
+          wc -c /tmp/dvc_test_object
+
+          echo "MD5 checksum:"
+          md5sum /tmp/dvc_test_object
+
+          EXPECTED="940b416bb13a9b24bb5c9e1589284005"
+          ACTUAL=$(md5sum /tmp/dvc_test_object | awk '{print $1}')
+
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "Downloaded object checksum does not match!"
+            exit 1
+          fi
+
+          echo "DVC object verified successfully!"
 
       - name: Pull dataset from DVC
         run: |
