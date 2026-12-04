@@ -1,0 +1,30 @@
+schema: '2.0'
+stages:
+  train:
+    cmd: python src/train.py
+    deps:
+    - path: data/UCI_Credit_Card.csv
+      hash: md5
+      md5: 940b416bb13a9b24bb5c9e1589284005
+      size: 2862995
+    - path: src/model.py
+      hash: md5
+      md5: 8726bb8d875e51a8926cbaded53a8018
+      size: 1317
+    - path: src/preprocess.py
+      hash: md5
+      md5: 685ead70f086ece42e59f878400fb299
+      size: 2418
+    - path: src/train.py
+      hash: md5
+      md5: cf76baf4bc448a0e3ee154eb70888ead
+      size: 7479
+    outs:
+    - path: model.pkl
+      hash: md5
+      md5: 63c60d6a6cc037990291a6c81bc90f08
+      size: 107334962
+    - path: model_version.txt
+      hash: md5
+      md5: 1679091c5a880faf6fb5e6087eb1b2dc
+      size: 1

@@ -1,0 +1,12 @@
+
+stages:
+  train:
+    cmd: python src/train.py
+    deps:
+      - src/train.py
+      - src/model.py
+      - src/preprocess.py
+      - data/UCI_Credit_Card.csv
+    outs:
+      - model.pkl
+      - model_version.txt
