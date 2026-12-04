@@ -72,7 +72,7 @@ jobs:
 
           file /tmp/dvc_test_object
 
-            - name: Pull dataset from DVC
+      - name: Pull dataset from DVC
         run: |
           dvc pull -r dagshub -v
 
