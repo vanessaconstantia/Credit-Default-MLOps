@@ -70,10 +70,9 @@ jobs:
             -w "HTTP STATUS: %{http_code}\nSIZE: %{size_download}\n" \
             "$URL"
 
-          echo "Downloaded file:"
-          ls -lh /tmp/dvc_test_object
+          file /tmp/dvc_test_object
 
-      - name: Pull dataset from DVC
+            - name: Pull dataset from DVC
         run: |
           dvc pull -r dagshub -v
 
