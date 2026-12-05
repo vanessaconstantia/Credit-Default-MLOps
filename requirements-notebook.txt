@@ -1,5 +1,5 @@
 mlflow==3.18.0
-pandas
+pandas==2.2.3
 numpy
 matplotlib
 seaborn
