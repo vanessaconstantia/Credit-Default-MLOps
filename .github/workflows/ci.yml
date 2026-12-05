@@ -101,7 +101,7 @@ jobs:
 
       - name: Pull dataset from DVC
         run: |
-          dvc pull -r dagshub -v
+          dvc pull -r dagshub -v data/UCI_Credit_Card.csv.dvc
 
       - name: Run tests
         run: |
@@ -126,6 +126,21 @@ jobs:
 
           echo "Registered model version:"
           cat model_version.txt
+
+      - name: Verify monitoring report
+        run: |
+          test -f reports/monitoring_status.json
+
+          echo "Monitoring status:"
+          cat reports/monitoring_status.json
+
+      - name: Upload monitoring report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-drift-report
+          path: reports/
+          if-no-files-found: warn
 
       - name: Install Docker
         uses: docker/setup-buildx-action@v3

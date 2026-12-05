@@ -28,3 +28,27 @@ stages:
       hash: md5
       md5: 1679091c5a880faf6fb5e6087eb1b2dc
       size: 1
+  monitor:
+    cmd: python src/monitoring.py
+    deps:
+    - path: data/UCI_Credit_Card.csv
+      hash: md5
+      md5: 940b416bb13a9b24bb5c9e1589284005
+      size: 2862995
+    - path: model.pkl
+      hash: md5
+      md5: 63c60d6a6cc037990291a6c81bc90f08
+      size: 107334962
+    - path: src/monitoring.py
+      hash: md5
+      md5: a5b2c917351d6101e69a6e50611a00bc
+      size: 7190
+    - path: src/preprocess.py
+      hash: md5
+      md5: 685ead70f086ece42e59f878400fb299
+      size: 2418
+    outs:
+    - path: reports/monitoring_status.json
+      hash: md5
+      md5: ea1c327b42051cd5ec6a8fe5873b893d
+      size: 397

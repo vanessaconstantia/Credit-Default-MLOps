@@ -8,3 +8,4 @@ jupyterlab
 scikit-learn==1.9.0
 pytest
 dagshub
+evidently==0.7.23
