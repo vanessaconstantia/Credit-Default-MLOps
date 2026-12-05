@@ -1,4 +1,6 @@
 import os
+from pathlib import Path
+
 import joblib
 
 from fastapi import FastAPI
@@ -21,6 +23,7 @@ app = FastAPI(
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 MODEL_PATH = os.path.join(BASE_DIR, "model.pkl")
+MODEL_VERSION_PATH = Path(BASE_DIR, "model_version.txt")
 
 
 # Load trained model
@@ -70,9 +73,17 @@ def home():
 
 @app.get("/health")
 def health():
+    model_version = (
+        MODEL_VERSION_PATH.read_text().strip()
+        if MODEL_VERSION_PATH.exists()
+        else "unknown"
+    )
+
     return {
         "status": "healthy",
-        "model": "CreditDefaultBestModel"
+        "model_loaded": model is not None,
+        "model_file": str(MODEL_PATH),
+        "model_version": model_version,
     }
 
 
