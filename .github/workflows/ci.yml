@@ -82,8 +82,12 @@ jobs:
         run: |
           dvc repro
 
+      #9. Push artifacts to Dagshub
+      - name: Push artifacts to DagsHub
+        run: |
+          dvc push -r dagshub
 
-      # 9. Verify generated model artifacts
+      # 10. Verify generated model artifacts
       - name: Verify model artifacts
         run: |
           test -f dvc.lock
@@ -92,13 +96,13 @@ jobs:
 
           echo "Model artifacts successfully generated."
 
-      # 10. Verify monitoring output
+      # 11. Verify monitoring output
       - name: Verify monitoring report
         run: |
           test -f reports/monitoring_status.json
           cat reports/monitoring_status.json
 
-      # 11. Upload reports
+      # 12. Upload reports
       - name: Upload monitoring reports
         uses: actions/upload-artifact@v4
         with:
@@ -106,13 +110,13 @@ jobs:
           path: reports/
           if-no-files-found: error
 
-      # 12. Build Docker image
+      # 13. Build Docker image
       - name: Build Docker image
         run: |
           docker build \
             -t credit-default-api:${{ github.sha }} .
 
-      # 13. Test Docker container
+      # 14. Test Docker container
       - name: Test Docker container
         run: |
           docker run -d \
@@ -133,7 +137,7 @@ jobs:
           docker stop credit-default-test
           docker rm credit-default-test
 
-      # 14. Login to GitHub Container Registry
+      # 15. Login to GitHub Container Registry
       - name: Login to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
@@ -142,7 +146,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 15. Login to Docker Hub
+      # 16. Login to Docker Hub
       - name: Login to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
@@ -150,7 +154,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 16. Tag and push image to GHCR
+      # 17. Tag and push image to GHCR
       - name: Push image to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -162,6 +166,7 @@ jobs:
           docker push $GHCR_IMAGE:${{ github.sha }}
           docker push $GHCR_IMAGE:latest
 
+      # 18. Check Docker Hub
       - name: Check Docker Hub image configuration
         env:
           DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
@@ -172,7 +177,7 @@ jobs:
             fi
             echo "Docker Hub image configured: $DOCKERHUB_IMAGE"
 
-      # 17. Tag and push image to Docker Hub
+      # 19. Tag and push image to Docker Hub
       - name: Push image to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -189,7 +194,7 @@ jobs:
 
 
 
-      # 18. Deployment summary
+      # 20. Deployment summary
       - name: Deployment summary
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
