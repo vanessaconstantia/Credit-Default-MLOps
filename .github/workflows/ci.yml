@@ -162,6 +162,16 @@ jobs:
           docker push $GHCR_IMAGE:${{ github.sha }}
           docker push $GHCR_IMAGE:latest
 
+      - name: Check Docker Hub image configuration
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          if [ -z "$DOCKERHUB_IMAGE" ]; then
+            echo "ERROR: DOCKERHUB_IMAGE is empty"
+            exit 1
+            fi
+            echo "Docker Hub image configured: $DOCKERHUB_IMAGE"
+
       # 17. Tag and push image to Docker Hub
       - name: Push image to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -176,6 +186,8 @@ jobs:
 
           docker push $DOCKERHUB_IMAGE:${{ github.sha }}
           docker push $DOCKERHUB_IMAGE:latest
+
+
 
       # 18. Deployment summary
       - name: Deployment summary
