@@ -168,6 +168,7 @@ jobs:
         env:
           DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
         run: |
+          echo "Checking Docker Hub image configuration..."
           test -n "$DOCKERHUB_IMAGE"
 
           docker tag credit-default-api:${{ github.sha }} $DOCKERHUB_IMAGE:${{ github.sha }}
