@@ -1,163 +1,185 @@
-name: Credit Default CI/CD
 
-permissions:
-  contents: read
+name: Credit Default CI/CD
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   pull_request:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
 
 jobs:
   test:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      # 2. Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
+      # 3. Install dependencies
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-notebook.txt
-          pip install "dvc[http]"
+          pip install "dvc[http]" pytest
 
-      - name: Check DagsHub secrets
+      # 4. Configure DagsHub authentication
+      - name: Configure DagsHub credentials
         env:
           DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
           DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          if [ -z "$DAGSHUB_USERNAME" ]; then
-            echo "DAGSHUB_USERNAME is EMPTY"
-            exit 1
-          fi
+          test -n "$DAGSHUB_USERNAME"
+          test -n "$DAGSHUB_TOKEN"
 
-          if [ -z "$DAGSHUB_TOKEN" ]; then
-            echo "DAGSHUB_TOKEN is EMPTY"
-            exit 1
-          fi
-
-          echo "DAGSHUB_USERNAME is set"
-          echo "DAGSHUB_TOKEN is set"
-
-      - name: Configure DVC DagsHub credentials
-        env:
-          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
-          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
-        run: |
           dvc remote modify --local dagshub auth basic
           dvc remote modify --local dagshub user "$DAGSHUB_USERNAME"
           dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
 
-          echo "DVC remote configured"
-
-      - name: Test DagsHub DVC object access
+      # 5. Verify DagsHub access
+      - name: Verify DagsHub object access
         env:
           DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
           DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          URL="https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.dvc/files/md5/94/0b416bb13a9b24bb5c9e1589284005"
+          STATUS=$(curl -sS -u "$DAGSHUB_USERNAME:$DAGSHUB_TOKEN" \
+            -o /dev/null -w "%{http_code}" \
+            "https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.dvc/files/md5/94/0b416bb13a9b24bb5c9e1589284005")
 
-          echo "Testing DagsHub object access..."
+          echo "DagsHub HTTP status: $STATUS"
+          test "$STATUS" = "200"
 
-          HTTP_CODE=$(curl -sS -L \
-            -u "$DAGSHUB_USERNAME:$DAGSHUB_TOKEN" \
-            -o /tmp/dvc_test_object \
-            -w "%{http_code}" \
-            "$URL")
-
-          echo "HTTP STATUS: $HTTP_CODE"
-
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "DagsHub object access failed"
-            cat /tmp/dvc_test_object
-            exit 1
-          fi
-
-          echo "Downloaded file:"
-          file /tmp/dvc_test_object
-
-          echo "File size:"
-          wc -c /tmp/dvc_test_object
-
-          echo "MD5 checksum:"
-          md5sum /tmp/dvc_test_object
-
-          EXPECTED="940b416bb13a9b24bb5c9e1589284005"
-          ACTUAL=$(md5sum /tmp/dvc_test_object | awk '{print $1}')
-
-          if [ "$ACTUAL" != "$EXPECTED" ]; then
-            echo "Downloaded object checksum does not match!"
-            exit 1
-          fi
-
-          echo "DVC object verified successfully!"
-
+      # 6. Pull dataset from DVC
       - name: Pull dataset from DVC
         run: |
           dvc pull -r dagshub -v data/UCI_Credit_Card.csv.dvc
 
+      # 7. Run unit tests
       - name: Run tests
         run: |
           PYTHONPATH=. pytest tests/ -v
 
-      - name: Train and evaluate models
+      # 8. Run DVC pipeline and MLflow
+      - name: Run ML pipeline
         env:
           MLFLOW_TRACKING_URI: https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow
-          MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
-          MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
           dvc repro
 
-      - name: Verify DVC pipeline outputs
+      # 9. Verify generated model artifacts
+      - name: Verify model artifacts
         run: |
           test -f dvc.lock
           test -f model.pkl
           test -f model_version.txt
 
-          echo "DVC pipeline completed successfully"
-          dvc dag
+          echo "Model artifacts successfully generated."
 
-          echo "Registered model version:"
-          cat model_version.txt
-
+      # 10. Verify monitoring output
       - name: Verify monitoring report
         run: |
           test -f reports/monitoring_status.json
-
-          echo "Monitoring status:"
           cat reports/monitoring_status.json
 
-      - name: Upload monitoring report
-        if: always()
+      # 11. Upload reports
+      - name: Upload monitoring reports
         uses: actions/upload-artifact@v4
         with:
-          name: data-drift-report
+          name: monitoring-reports
           path: reports/
-          if-no-files-found: warn
+          if-no-files-found: error
 
-      - name: Install Docker
-        uses: docker/setup-buildx-action@v3
-
+      # 12. Build Docker image
       - name: Build Docker image
         run: |
-          docker build -t credit-default-api:${{ github.sha }} .
+          docker build \
+            -t credit-default-api:${{ github.sha }} .
 
+      # 13. Test Docker container
       - name: Test Docker container
         run: |
           docker run -d \
-            --name credit-default-api \
+            --name credit-default-test \
             -p 8000:8000 \
             credit-default-api:${{ github.sha }}
 
-          sleep 10
+          for i in {1..15}; do
+            if curl --fail http://localhost:8000/health; then
+              echo "API health check successful."
+              break
+            fi
+            sleep 5
+          done
 
           curl --fail http://localhost:8000/health
 
-          docker stop credit-default-api
+          docker stop credit-default-test
+          docker rm credit-default-test
+
+      # 14. Login to GitHub Container Registry
+      - name: Login to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 15. Login to Docker Hub
+      - name: Login to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 16. Tag and push image to GHCR
+      - name: Push image to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          GHCR_IMAGE=ghcr.io/vanessaconstantia/credit-default-mlops
+
+          docker tag credit-default-api:${{ github.sha }} $GHCR_IMAGE:${{ github.sha }}
+          docker tag credit-default-api:${{ github.sha }} $GHCR_IMAGE:latest
+
+          docker push $GHCR_IMAGE:${{ github.sha }}
+          docker push $GHCR_IMAGE:latest
+
+      # 17. Tag and push image to Docker Hub
+      - name: Push image to Docker Hub
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          test -n "$DOCKERHUB_IMAGE"
+
+          docker tag credit-default-api:${{ github.sha }} $DOCKERHUB_IMAGE:${{ github.sha }}
+          docker tag credit-default-api:${{ github.sha }} $DOCKERHUB_IMAGE:latest
+
+          docker push $DOCKERHUB_IMAGE:${{ github.sha }}
+          docker push $DOCKERHUB_IMAGE:latest
+
+      # 18. Deployment summary
+      - name: Deployment summary
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+        run: |
+          echo "## Docker images published" >> $GITHUB_STEP_SUMMARY
+          echo "GHCR: ghcr.io/vanessaconstantia/credit-default-mlops:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "Docker Hub: $DOCKERHUB_IMAGE:${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "Both registries also have the latest tag." >> $GITHUB_STEP_SUMMARY
