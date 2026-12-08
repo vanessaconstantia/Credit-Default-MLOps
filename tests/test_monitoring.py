@@ -1,11 +1,13 @@
+
+import json
 import pandas as pd
-import pytest
 
 from src.monitoring import (
     CRITICAL_THRESHOLD,
     WARNING_THRESHOLD,
+    MINIMUM_RECORDS,
     determine_status,
-    generate_current_data,
+    save_insufficient_data_status,
 )
 
 
@@ -18,27 +20,32 @@ def test_determine_status_thresholds():
     assert determine_status(1.0) == "CRITICAL"
 
 
-def test_generate_current_data_simulates_behavior_change():
-    reference = pd.DataFrame(
-        {
-            "LIMIT_BAL": [10000.0],
-            "PAY_AVG": [0.0],
-            "PAY_DELAY_COUNT": [0],
-            "AVG_UTILIZATION": [0.1],
-        }
+def test_save_insufficient_data_status(tmp_path, monkeypatch):
+
+    import src.monitoring as monitoring
+
+    monkeypatch.setattr(
+        monitoring,
+        "STATUS_PATH",
+        tmp_path / "monitoring_status.json"
     )
 
-    current = generate_current_data(reference)
+    monkeypatch.setattr(
+        monitoring,
+        "REPORT_PATH",
+        tmp_path / "data_drift_report.html"
+    )
 
-    assert len(current) == len(reference)
+    record_count = 1
 
-    assert current["LIMIT_BAL"].tolist() == pytest.approx(
-        [7500.0]
-    )
-    assert current["PAY_AVG"].tolist() == pytest.approx(
-        [0.5]
-    )
-    assert current["PAY_DELAY_COUNT"].tolist() == [1]
-    assert current["AVG_UTILIZATION"].tolist() == pytest.approx(
-        [0.2]
-    )
+    save_insufficient_data_status(record_count)
+
+    with open(tmp_path / "monitoring_status.json") as file:
+        result = json.load(file)
+
+    assert result["status"] == "INSUFFICIENT_DATA"
+    assert result["monitoring_type"] == "weekly"
+    assert result["total_production_records"] == record_count
+    assert result["minimum_required_records"] == MINIMUM_RECORDS
+
+    assert (tmp_path / "data_drift_report.html").exists()

@@ -1,0 +1,12 @@
+.git/
+.dvc/
+data/
+mlflow/
+mlruns/
+reports/
+notebooks/
+tests/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+*.ipynb

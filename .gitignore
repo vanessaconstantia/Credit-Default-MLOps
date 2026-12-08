@@ -25,3 +25,6 @@ __pycache__/
 reports/
 .vercel
 .env*
+.env
+.env.*
+!.env.example
