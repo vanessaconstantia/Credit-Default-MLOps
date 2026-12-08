@@ -3,6 +3,15 @@
 name = "credit-default-mlops"
 version = "1.0.0"
 requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi",
+    "pydantic",
+    "pandas==2.2.3",
+    "numpy",
+    "scikit-learn==1.9.0",
+    "joblib",
+    "cloudpickle",
+]
 
 [tool.vercel]
 entrypoint = "src.api:app"
