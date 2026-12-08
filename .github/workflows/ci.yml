@@ -266,19 +266,22 @@ jobs:
           echo "Vercel deployment: $DEPLOYMENT_URL"
 
       # 25. Verify Vercel deployment
+
       - name: Verify Vercel production health
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           DEPLOYMENT_URL: ${{ steps.vercel_deploy.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           SUCCESS=false
 
           for i in {1..15}; do
-            RESPONSE=$(curl -sS "$DEPLOYMENT_URL/health" || true)
+            RESPONSE=$(vercel curl "$DEPLOYMENT_URL/health" \
+              --token="$VERCEL_TOKEN" 2>&1 || true)
 
             echo "Health response: $RESPONSE"
 
-            if echo "$RESPONSE" | grep -q '"model_loaded":true'; then
+            if echo "$RESPONSE" | grep -q '"model_loaded":[[:space:]]*true'; then
               SUCCESS=true
               break
             fi
@@ -292,6 +295,7 @@ jobs:
           fi
 
           echo "Vercel production health check passed."
+
 
       # 26. Deployment summary
       - name: Deployment summary
