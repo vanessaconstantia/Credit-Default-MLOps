@@ -1,10 +1,13 @@
 
 import os
+import logging
 from pathlib import Path
 from functools import lru_cache
 
 import joblib
 import pandas as pd
+import psycopg
+from psycopg.types.json import Jsonb
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -17,6 +20,9 @@ from src.preprocess import clean_data, feature_engineering
 # ==================================
 # Application configuration
 # ==================================
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Credit Default Prediction API",
@@ -52,6 +58,67 @@ def get_model():
             status_code=503,
             detail=f"Model is not available: {str(exc)}",
         ) from exc
+
+
+# ==================================
+# Prediction logging - Supabase
+# ==================================
+
+def save_prediction_log(
+    input_features,
+    prediction,
+    probability,
+    risk,
+):
+
+    from dotenv import load_dotenv
+    load_dotenv()
+    
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        logger.error("DATABASE_URL is not configured")
+        return False
+
+    model_version = (
+        MODEL_VERSION_PATH.read_text().strip()
+        if MODEL_VERSION_PATH.is_file()
+        else "unknown"
+    )
+
+    try:
+        with psycopg.connect(
+            database_url,
+            connect_timeout=5,
+            sslmode="require",
+        ) as conn:
+
+            conn.execute(
+                """
+                INSERT INTO public.prediction_logs (
+                    input_features,
+                    prediction,
+                    probability_default,
+                    risk,
+                    model_version
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (
+                    Jsonb(input_features),
+                    prediction,
+                    probability,
+                    risk,
+                    model_version,
+                ),
+            )
+
+        logger.info("Prediction successfully saved to database")
+        return True
+
+    except Exception:
+        logger.exception("Failed to save prediction log")
+        return False
 
 
 # ==================================
@@ -175,6 +242,14 @@ def predict(application: CreditApplication):
         "High Risk"
         if prediction == 1
         else "Low Risk"
+    )
+
+    # Save prediction to Supabase
+    save_prediction_log(
+        input_features=application.model_dump(),
+        prediction=prediction,
+        probability=probability,
+        risk=risk,
     )
 
     return {

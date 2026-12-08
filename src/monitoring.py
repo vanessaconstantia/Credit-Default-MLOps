@@ -1,9 +1,12 @@
 
 from pathlib import Path
+from datetime import datetime, timezone
 import json
+import os
 
 import joblib
 import pandas as pd
+import psycopg
 
 from sklearn.model_selection import train_test_split
 
@@ -11,14 +14,14 @@ from evidently import Report
 from evidently.presets import DataDriftPreset
 
 try:
-    from .preprocess import prepare_data
-except ImportError:  # Running as a script: python src/monitoring.py
-    from preprocess import prepare_data
+    from .preprocess import prepare_data, feature_engineering
+except ImportError:
+    from preprocess import prepare_data, feature_engineering
 
 
-# =========================
+# ==================================
 # Configuration
-# =========================
+# ==================================
 
 DATA_PATH = Path("data/UCI_Credit_Card.csv")
 MODEL_PATH = Path("model.pkl")
@@ -29,10 +32,12 @@ STATUS_PATH = Path("reports/monitoring_status.json")
 WARNING_THRESHOLD = 0.20
 CRITICAL_THRESHOLD = 0.30
 
+MINIMUM_RECORDS = 30
 
-# =========================
-# Load data and model
-# =========================
+
+# ==================================
+# Load reference data and model
+# ==================================
 
 def load_reference_data():
 
@@ -50,7 +55,6 @@ def load_reference_data():
 
     X, y = prepare_data(df)
 
-    # Use the exact same split as train.py
     _, X_test, _, _ = train_test_split(
         X,
         y,
@@ -64,34 +68,68 @@ def load_reference_data():
     return X_test, model
 
 
-# =========================
-# Generate simulated data
-# =========================
+# ==================================
+# Load production data from Supabase
+# ==================================
 
-def generate_current_data(reference_data):
+def load_production_data():
 
-    current_data = reference_data.sample(
-        frac=1,
-        random_state=42
-    ).copy()
+    database_url = os.getenv("DATABASE_URL")
 
-    # Simulate changes in customer financial behavior
-    current_data["LIMIT_BAL"] *= 0.75
+    if not database_url:
+        raise EnvironmentError(
+            "DATABASE_URL is not configured."
+        )
 
-    current_data["PAY_AVG"] += 0.5
+    query = """
+        SELECT input_features, created_at
+        FROM public.prediction_logs
+        WHERE created_at >= NOW() - INTERVAL '7 days'
+        ORDER BY created_at DESC
+    """
 
-    current_data["PAY_DELAY_COUNT"] = (
-        current_data["PAY_DELAY_COUNT"] + 1
-    ).clip(0, 6)
+    with psycopg.connect(
+        database_url,
+        connect_timeout=10,
+        sslmode="require"
+    ) as conn:
 
-    current_data["AVG_UTILIZATION"] += 0.10
+        rows = conn.execute(query).fetchall()
+
+    if not rows:
+        return pd.DataFrame()
+
+    records = [
+        row[0] for row in rows
+    ]
+
+    current_data = pd.DataFrame(records)
+
+    # Apply the same category cleaning used in training.
+    # Do not drop duplicate production requests.
+    current_data["EDUCATION"] = (
+        current_data["EDUCATION"].replace({
+            0: 4,
+            5: 4,
+            6: 4
+        })
+    )
+
+    current_data["MARRIAGE"] = (
+        current_data["MARRIAGE"].replace({
+            0: 3
+        })
+    )
+
+    # Apply the same feature engineering used in training.
+    current_data = feature_engineering(current_data)
 
     return current_data
 
 
-# =========================
+# ==================================
 # Add model predictions
-# =========================
+# ==================================
 
 def add_predictions(data, model):
 
@@ -106,9 +144,9 @@ def add_predictions(data, model):
     return result
 
 
-# =========================
+# ==================================
 # Extract drift results
-# =========================
+# ==================================
 
 def extract_drift_results(snapshot):
 
@@ -121,7 +159,6 @@ def extract_drift_results(snapshot):
             result.metric_value_location.metric.params
         )
 
-        # Only process individual feature drift metrics
         if metric_params.get("type") != (
             "evidently:metric_v2:ValueDrift"
         ):
@@ -136,7 +173,6 @@ def extract_drift_results(snapshot):
 
         drift_detected = False
 
-        # Read drift status from Evidently widget
         for widget in result.widget:
 
             if not widget.params:
@@ -168,56 +204,133 @@ def extract_drift_results(snapshot):
             "No feature drift metrics found in Evidently results."
         )
 
-    drift_percentage = (
-        drifted_count / total_columns
-    )
-
     return {
         "total_columns": total_columns,
         "drifted_count": drifted_count,
-        "drift_percentage": drift_percentage,
+        "drift_percentage": (
+            drifted_count / total_columns
+        ),
         "drifted_features": drifted_features
     }
 
 
-# =========================
+# ==================================
 # Determine monitoring status
-# =========================
+# ==================================
 
 def determine_status(drift_percentage):
 
     if drift_percentage >= CRITICAL_THRESHOLD:
         return "CRITICAL"
 
-    elif drift_percentage >= WARNING_THRESHOLD:
+    if drift_percentage >= WARNING_THRESHOLD:
         return "WARNING"
 
     return "NORMAL"
 
 
-# =========================
+# ==================================
+# Save insufficient data status
+# ==================================
+
+def save_insufficient_data_status(record_count):
+
+    REPORT_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    monitoring_status = {
+        "status": "INSUFFICIENT_DATA",
+        "monitoring_type": "weekly",
+        "data_source": "supabase_prediction_logs",
+        "reference_source": "UCI_Credit_Card.csv",
+        "total_production_records": record_count,
+        "minimum_required_records": MINIMUM_RECORDS,
+        "message": (
+            "Not enough production records "
+            "to perform reliable drift monitoring."
+        ),
+        "checked_at": datetime.now(
+            timezone.utc
+        ).isoformat()
+    }
+
+    with open(STATUS_PATH, "w") as file:
+        json.dump(
+            monitoring_status,
+            file,
+            indent=4
+        )
+
+    REPORT_PATH.write_text(
+        """
+        <html>
+        <body>
+        <h1>Weekly Credit Default Monitoring</h1>
+        <h2>INSUFFICIENT DATA</h2>
+        <p>Not enough production prediction records.</p>
+        </body>
+        </html>
+        """
+    )
+
+    print(
+        f"Insufficient production data: "
+        f"{record_count}/{MINIMUM_RECORDS}"
+    )
+
+
+# ==================================
 # Run monitoring
-# =========================
+# ==================================
 
 def main():
 
     print("Loading reference data and model...")
 
-    X_test, model = load_reference_data()
+    reference_data, model = load_reference_data()
 
-    print("Generating simulated current data...")
+    print("Loading production data from Supabase...")
 
-    current_data = generate_current_data(X_test)
+    current_data = load_production_data()
+
+    record_count = len(current_data)
+
+    print(
+        f"Production records from last 7 days: "
+        f"{record_count}"
+    )
+
+    if record_count < MINIMUM_RECORDS:
+
+        save_insufficient_data_status(
+            record_count
+        )
+
+        return
+
+    # Align production feature columns with training.
+    current_data = current_data.reindex(
+        columns=reference_data.columns
+    )
+
+    if current_data.isnull().any().any():
+        raise ValueError(
+            "Production data contains missing feature values."
+        )
 
     print("Generating model predictions...")
 
-    reference = add_predictions(X_test, model)
+    reference = add_predictions(
+        reference_data,
+        model
+    )
 
-    current = add_predictions(current_data, model)
-
-    # =========================
-    # Evidently Data Drift Report
-    # =========================
+    current = add_predictions(
+        current_data,
+        model
+    )
 
     print("Running Evidently monitoring...")
 
@@ -232,68 +345,33 @@ def main():
         current_data=current
     )
 
-    # =========================
-    # Save HTML Report
-    # =========================
-
     REPORT_PATH.parent.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    snapshot.save_html(str(REPORT_PATH))
-
-    # =========================
-    # Calculate Drift Status
-    # =========================
-
-    drift_results = extract_drift_results(snapshot)
-
-    drift_percentage = drift_results["drift_percentage"]
-
-    status = determine_status(drift_percentage)
-
-    # =========================
-    # Display Monitoring Results
-    # =========================
-
-    print("\n===================================")
-    print("       MONITORING SUMMARY")
-    print("===================================")
-
-    print(
-        f"Total Columns: "
-        f"{drift_results['total_columns']}"
+    snapshot.save_html(
+        str(REPORT_PATH)
     )
 
-    print(
-        f"Drifted Columns: "
-        f"{drift_results['drifted_count']}"
+    drift_results = extract_drift_results(
+        snapshot
     )
 
-    print(
-        f"Drift Percentage: "
-        f"{drift_percentage:.2%}"
+    drift_percentage = (
+        drift_results["drift_percentage"]
     )
 
-    print("\nDrifted Features:")
-
-    if drift_results["drifted_features"]:
-
-        for feature in drift_results["drifted_features"]:
-            print(f"- {feature}")
-
-    else:
-        print("No drift detected.")
-
-    print(f"\nMonitoring Status: {status}")
-
-    # =========================
-    # Save Status as JSON
-    # =========================
+    status = determine_status(
+        drift_percentage
+    )
 
     monitoring_status = {
         "status": status,
+        "monitoring_type": "weekly",
+        "data_source": "supabase_prediction_logs",
+        "reference_source": "UCI_Credit_Card.csv",
+        "total_production_records": record_count,
         "total_columns": drift_results["total_columns"],
         "drifted_columns": drift_results["drifted_count"],
         "drift_percentage": round(
@@ -304,26 +382,27 @@ def main():
             "warning": WARNING_THRESHOLD,
             "critical": CRITICAL_THRESHOLD
         },
+        "checked_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
         "report_path": str(REPORT_PATH)
     }
 
     with open(STATUS_PATH, "w") as file:
-
         json.dump(
             monitoring_status,
             file,
             indent=4
         )
 
-    # =========================
-    # Final Output
-    # =========================
-
-    print("\n===================================")
-    print("Monitoring completed!")
-    print(f"HTML Report: {REPORT_PATH}")
-    print(f"Status JSON: {STATUS_PATH}")
-    print("===================================")
+    print("\n========== MONITORING SUMMARY ==========")
+    print(f"Production records: {record_count}")
+    print(f"Total columns: {drift_results['total_columns']}")
+    print(f"Drifted columns: {drift_results['drifted_count']}")
+    print(f"Drift percentage: {drift_percentage:.2%}")
+    print(f"Monitoring status: {status}")
+    print(f"Drifted features: {drift_results['drifted_features']}")
+    print("========================================")
 
 
 if __name__ == "__main__":
