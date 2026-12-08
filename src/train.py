@@ -1,3 +1,4 @@
+
 from pathlib import Path
 import os
 import joblib
@@ -24,6 +25,9 @@ from preprocess import prepare_data
 # =========================
 
 DATA_PATH = Path("data/UCI_Credit_Card.csv")
+MODEL_PATH = Path("model.pkl")
+MODEL_VERSION_PATH = Path("model_version.txt")
+
 EXPERIMENT_NAME = "Credit Default Prediction"
 QUALITY_GATE_ROC_AUC = 0.70
 
@@ -32,9 +36,9 @@ MLFLOW_TRACKING_URI = os.getenv(
     "https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow",
 )
 
-mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-
 REGISTERED_MODEL_NAME = "CreditDefaultBestModel"
+
+mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 
 
 # =========================
@@ -137,8 +141,6 @@ def main():
     # MLflow → DagsHub
     # =========================
 
-    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
-
     mlflow.set_experiment(EXPERIMENT_NAME)
 
     results = []
@@ -169,34 +171,14 @@ def main():
             # Log parameters
             # -------------------------
 
-            mlflow.log_param(
-                "model",
-                name,
-            )
-
-            mlflow.log_param(
-                "test_size",
-                0.20,
-            )
-
-            mlflow.log_param(
-                "random_state",
-                42,
-            )
+            mlflow.log_param("model", name)
+            mlflow.log_param("test_size", 0.20)
+            mlflow.log_param("random_state", 42)
 
             if name == "Logistic Regression":
-
-                mlflow.log_param(
-                    "max_iter",
-                    1000,
-                )
-
+                mlflow.log_param("max_iter", 1000)
             else:
-
-                mlflow.log_param(
-                    "n_estimators",
-                    200,
-                )
+                mlflow.log_param("n_estimators", 200)
 
             # -------------------------
             # Log metrics
@@ -205,8 +187,7 @@ def main():
             mlflow.log_metrics(metrics)
 
             # -------------------------
-            # Log model
-            # MLflow 3.x
+            # Log model to MLflow
             # -------------------------
 
             model_info = mlflow.sklearn.log_model(
@@ -243,20 +224,14 @@ def main():
     print("\nModel comparison:")
 
     for row in results:
-
         print(
             f"{row['name']}: "
             f"ROC-AUC={row['roc_auc']:.4f}, "
             f"F1={row['f1_score']:.4f}"
         )
 
-    print(
-        f"\nBest model: {best['name']}"
-    )
-
-    print(
-        f"Best ROC-AUC: {best['roc_auc']:.4f}"
-    )
+    print(f"\nBest model: {best['name']}")
+    print(f"Best ROC-AUC: {best['roc_auc']:.4f}")
 
     # =========================
     # Quality Gate
@@ -286,29 +261,33 @@ def main():
 
     best_model = models[best["name"]]
 
-    best_model_info = model_infos[
-        best["name"]
-    ]
+    best_model_info = model_infos[best["name"]]
 
     # =========================
     # Save local deployment model
     # =========================
 
+    # Compression level 3 reduces model.pkl size.
+    # The model can still be loaded using joblib.load().
+
     joblib.dump(
         best_model,
-        "model.pkl",
+        MODEL_PATH,
+        compress=3,
     )
 
     print(
-        "\nSaved best model locally: model.pkl"
+        f"\nSaved compressed model: {MODEL_PATH}"
+    )
+
+    print(
+        f"Model size: "
+        f"{MODEL_PATH.stat().st_size / (1024 ** 2):.2f} MB"
     )
 
     # =========================
     # Register best model
     # =========================
-
-    # MLflow 3.x:
-    # use model_id instead of runs:/ URI
 
     model_uri = (
         f"models:/{best_model_info.model_id}"
@@ -327,7 +306,7 @@ def main():
         registered_model.version
     )
 
-    Path("model_version.txt").write_text(
+    MODEL_VERSION_PATH.write_text(
         registered_version
     )
 
@@ -335,9 +314,7 @@ def main():
     # Output
     # =========================
 
-    print(
-        "\n========================================"
-    )
+    print("\n========================================")
 
     print(
         f"Registered model: "
@@ -355,13 +332,11 @@ def main():
     )
 
     print(
-        "Saved model version to: "
-        "model_version.txt"
+        f"Saved model version to: "
+        f"{MODEL_VERSION_PATH}"
     )
 
-    print(
-        "========================================"
-    )
+    print("========================================")
 
 
 if __name__ == "__main__":
