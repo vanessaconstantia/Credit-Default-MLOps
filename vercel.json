@@ -1,0 +1,9 @@
+
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "src/**/*.py": {
+      "excludeFiles": "{tests/**,notebooks/**,data/**,.dvc/cache/**,.dvc/tmp/**,mlruns/**,mlflow/**,reports/**}"
+    }
+  }
+}
