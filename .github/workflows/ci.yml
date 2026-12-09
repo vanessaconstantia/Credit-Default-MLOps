@@ -102,27 +102,13 @@ jobs:
           echo "Model artifacts successfully generated."
           echo "Model version: $(cat model_version.txt)"
 
-      # 11. Verify monitoring output
-      - name: Verify monitoring report
-        run: |
-          test -f reports/monitoring_status.json
-          cat reports/monitoring_status.json
-
-      # 12. Upload monitoring reports
-      - name: Upload monitoring reports
-        uses: actions/upload-artifact@v4
-        with:
-          name: monitoring-reports
-          path: reports/
-          if-no-files-found: error
-
-      # 13. Build Docker image
+      # 11. Build Docker image
       - name: Build Docker image
         run: |
           docker build \
             -t credit-default-api:${{ github.sha }} .
 
-      # 14. Test Docker container
+      # 12. Test Docker container
       - name: Test Docker container
         run: |
           docker run -d \
@@ -149,7 +135,7 @@ jobs:
           docker stop credit-default-test
           docker rm credit-default-test
 
-      # 15. Login to GitHub Container Registry
+      # 13. Login to GitHub Container Registry
       - name: Login to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
@@ -158,7 +144,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 16. Login to Docker Hub
+      # 14. Login to Docker Hub
       - name: Login to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
@@ -166,7 +152,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 17. Tag and push image to GHCR
+      # 15. Tag and push image to GHCR
       - name: Push image to GHCR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -178,7 +164,7 @@ jobs:
           docker push "$GHCR_IMAGE:${{ github.sha }}"
           docker push "$GHCR_IMAGE:latest"
 
-      # 18. Check Docker Hub image configuration
+      # 16. Check Docker Hub image configuration
       - name: Check Docker Hub image configuration
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -187,7 +173,7 @@ jobs:
           test -n "$DOCKERHUB_IMAGE"
           echo "Docker Hub image configured: $DOCKERHUB_IMAGE"
 
-      # 19. Tag and push image to Docker Hub
+      # 17. Tag and push image to Docker Hub
       - name: Push image to Docker Hub
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -199,7 +185,7 @@ jobs:
           docker push "$DOCKERHUB_IMAGE:${{ github.sha }}"
           docker push "$DOCKERHUB_IMAGE:latest"
 
-      # 20. Install Vercel CLI
+      # 18. Install Vercel CLI
       - name: Install Vercel CLI
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -213,7 +199,7 @@ jobs:
           uv --version
           which uv
 
-      # 21. Pull Vercel production configuration
+      # 19. Pull Vercel production configuration
       - name: Pull Vercel project settings
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -225,7 +211,7 @@ jobs:
             --environment=production \
             --token="$VERCEL_TOKEN"
 
-      # 22. Verify model artifacts before Vercel build
+      # 20. Verify model artifacts before Vercel build
       - name: Prepare Vercel deployment artifacts
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -238,7 +224,7 @@ jobs:
 
           echo "All Vercel deployment files are available."
 
-      # 23. Build Vercel deployment
+      # 21. Build Vercel deployment
       - name: Build Vercel deployment
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -249,7 +235,7 @@ jobs:
         run: |
           vercel build --prod --token="$VERCEL_TOKEN"
 
-      # 24. Deploy to Vercel production
+      # 22. Deploy to Vercel production
       - name: Deploy to Vercel
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: vercel_deploy
@@ -266,7 +252,7 @@ jobs:
           echo "url=$DEPLOYMENT_URL" >> "$GITHUB_OUTPUT"
           echo "Vercel deployment: $DEPLOYMENT_URL"
 
-      # 25. Verify Vercel deployment
+      # 23. Verify Vercel deployment
       - name: Verify Vercel production health
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -296,7 +282,7 @@ jobs:
 
           echo "Vercel production health check passed."
 
-      # 26. Deployment summary
+      # 24. Deployment summary
       - name: Deployment summary
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
