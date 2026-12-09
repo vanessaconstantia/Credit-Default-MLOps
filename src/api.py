@@ -230,6 +230,46 @@ def health():
             "detail": exc.detail,
         }
 
+    @app.get("/db-check")
+    def db_check():
+
+        database_url = os.getenv("DATABASE_URL")
+
+        if not database_url:
+            return {
+                "database_connected": False,
+                "message": "DATABASE_URL is missing"
+            }
+
+        try:
+            with psycopg.connect(
+                database_url,
+                connect_timeout=10,
+                sslmode="require",
+            ) as conn:
+
+                result = conn.execute("""
+                    SELECT
+                        current_database(),
+                        current_schema(),
+                        COUNT(*)
+                    FROM public.prediction_logs
+                """).fetchone()
+
+            return {
+                "database_connected": True,
+                "database": result[0],
+                "schema": result[1],
+                "total_prediction_logs": result[2],
+            }
+
+        except Exception:
+            logger.exception("Database diagnostic failed")
+
+            return {
+                "database_connected": False,
+                "message": "Database diagnostic failed"
+            }
 
 # ==================================
 # Prediction
