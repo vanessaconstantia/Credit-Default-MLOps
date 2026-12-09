@@ -47,6 +47,22 @@ form.addEventListener("submit", async (event) => {
 
     riskLabel.textContent = payload.risk;
     riskBadge.textContent = payload.risk;
+
+    // Update risk badge styling
+    riskBadge.classList.remove(
+      "low-risk",
+      "medium-risk",
+      "high-risk"
+    );
+
+    if (payload.risk === "High Risk") {
+      riskBadge.classList.add("high-risk");
+    } else if (payload.risk === "Medium Risk") {
+      riskBadge.classList.add("medium-risk");
+    } else {
+      riskBadge.classList.add("low-risk");
+    }
+
     probabilityText.textContent = `${percentage.toFixed(1)}%`;
     probabilityBar.style.width = `${percentage}%`;
     predictionText.textContent = payload.prediction === 1 ? "Default" : "Non-default";

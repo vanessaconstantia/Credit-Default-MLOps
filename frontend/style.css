@@ -77,3 +77,18 @@ footer { text-align: center; color: #99938b; font-size: 11px; margin-top: 30px; 
   .result-top { flex-direction: column; }
   h1 { font-size: 46px; }
 }
+
+.low-risk {
+  color: #15803d;
+  background: #dcfce7;
+}
+
+.medium-risk {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+.high-risk {
+  color: #b91c1c;
+  background: #fee2e2;
+}
