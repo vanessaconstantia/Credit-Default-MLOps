@@ -1,11 +1,13 @@
+
 from pathlib import Path
 import os
-import joblib
 import tempfile
 
+import joblib
 import mlflow
 import mlflow.sklearn
 import pandas as pd
+from mlflow import MlflowClient
 
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import (
@@ -19,7 +21,7 @@ from sklearn.metrics import (
 try:
     from .model import build_logistic_regression, build_random_forest
     from .preprocess import prepare_data
-except ImportError:  # Running as a script: python src/retraining.py
+except ImportError:
     from model import build_logistic_regression, build_random_forest
     from preprocess import prepare_data
 
@@ -29,8 +31,9 @@ except ImportError:  # Running as a script: python src/retraining.py
 # =========================
 
 DATA_PATH = Path("data/UCI_Credit_Card.csv")
-MODEL_PATH = Path("model.pkl")
-VERSION_PATH = Path("model_version.txt")
+
+CANDIDATE_MODEL_PATH = Path("candidate_model.pkl")
+CANDIDATE_VERSION_PATH = Path("candidate_model_version.txt")
 
 EXPERIMENT_NAME = "Credit Default Prediction"
 REGISTERED_MODEL_NAME = "CreditDefaultBestModel"
@@ -43,6 +46,9 @@ MLFLOW_TRACKING_URI = os.getenv(
 )
 
 mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+mlflow.set_registry_uri(MLFLOW_TRACKING_URI)
+
+client = MlflowClient()
 
 
 # =========================
@@ -70,13 +76,50 @@ def evaluate(model, X_test, y_test):
 
 
 # =========================
+# Save Candidate Atomically
+# =========================
+
+def save_candidate(model, version):
+
+    CANDIDATE_MODEL_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    with tempfile.NamedTemporaryFile(
+        dir=CANDIDATE_MODEL_PATH.parent,
+        suffix=".pkl",
+        delete=False,
+    ) as temp_file:
+        temp_path = Path(temp_file.name)
+
+    try:
+        joblib.dump(model, temp_path, compress=3)
+        temp_path.replace(CANDIDATE_MODEL_PATH)
+
+    finally:
+        if temp_path.exists():
+            temp_path.unlink()
+
+    version_temp_path = CANDIDATE_VERSION_PATH.with_suffix(".tmp")
+
+    try:
+        version_temp_path.write_text(str(version))
+        version_temp_path.replace(CANDIDATE_VERSION_PATH)
+
+    finally:
+        if version_temp_path.exists():
+            version_temp_path.unlink()
+
+
+# =========================
 # Retraining
 # =========================
 
 def main():
 
     print("\n===================================")
-    print("       MODEL RETRAINING")
+    print("       CONDITIONAL RETRAINING")
     print("===================================")
 
     # Check dataset
@@ -85,7 +128,25 @@ def main():
             f"Dataset not found: {DATA_PATH}"
         )
 
-    # Load labeled dataset
+    # Load current champion from MLflow
+    print("\nLoading production champion from MLflow...")
+
+    champion_registry_version = (
+        client.get_model_version_by_alias(
+            REGISTERED_MODEL_NAME,
+            "champion",
+        )
+    )
+
+    champion_version = str(champion_registry_version.version)
+
+    champion_model = mlflow.sklearn.load_model(
+        f"models:/{REGISTERED_MODEL_NAME}@champion"
+    )
+
+    print(f"Champion version: {champion_version}")
+
+    # Load labeled training dataset
     print("\nLoading labeled dataset...")
 
     df = pd.read_csv(DATA_PATH)
@@ -95,12 +156,11 @@ def main():
         and "default" not in df.columns
     ):
         raise ValueError(
-            "Dataset must contain the actual target labels."
+            "Dataset must contain actual target labels."
         )
 
     X, y = prepare_data(df)
 
-    # Train-test split
     X_train, X_test, y_train, y_test = train_test_split(
         X,
         y,
@@ -109,7 +169,26 @@ def main():
         stratify=y,
     )
 
-    # Feature types
+    # Evaluate champion
+    print("\nEvaluating champion...")
+
+    champion_metrics = evaluate(
+        champion_model,
+        X_test,
+        y_test,
+    )
+
+    print(
+        f"Champion ROC-AUC: "
+        f"{champion_metrics['roc_auc']:.4f}"
+    )
+
+    print(
+        f"Champion F1-score: "
+        f"{champion_metrics['f1_score']:.4f}"
+    )
+
+    # Identify feature types
     categorical = [
         "SEX",
         "EDUCATION",
@@ -121,7 +200,7 @@ def main():
         if col not in categorical
     ]
 
-    # Models
+    # Build candidate models
     models = {
         "Logistic Regression": build_logistic_regression(
             numerical
@@ -136,12 +215,14 @@ def main():
     results = []
     model_infos = {}
 
-    # Train and evaluate
+    # Train and evaluate candidates
     for name, model in models.items():
 
-        print(f"\nRetraining: {name}")
+        print(f"\nTraining candidate: {name}")
 
-        with mlflow.start_run(run_name=f"Retraining - {name}") as run:
+        with mlflow.start_run(
+            run_name=f"Conditional Retraining - {name}"
+        ) as run:
 
             model.fit(X_train, y_train)
 
@@ -155,8 +236,27 @@ def main():
             mlflow.log_param("retraining", True)
             mlflow.log_param("test_size", 0.20)
             mlflow.log_param("random_state", 42)
+            mlflow.log_param(
+                "champion_version",
+                champion_version,
+            )
 
             mlflow.log_metrics(metrics)
+
+            mlflow.log_metrics({
+                f"champion_{key}": value
+                for key, value in champion_metrics.items()
+            })
+
+            mlflow.log_metric(
+                "roc_auc_delta",
+                metrics["roc_auc"] - champion_metrics["roc_auc"],
+            )
+
+            mlflow.log_metric(
+                "f1_delta",
+                metrics["f1_score"] - champion_metrics["f1_score"],
+            )
 
             model_info = mlflow.sklearn.log_model(
                 model,
@@ -178,73 +278,72 @@ def main():
                 f"F1={metrics['f1_score']:.4f}"
             )
 
-    # Select best model
+    # Select best candidate
     best = max(
         results,
         key=lambda row: row["roc_auc"],
     )
 
-    print("\nBest candidate:", best["name"])
-    print(f"ROC-AUC: {best['roc_auc']:.4f}")
+    print("\n========== MODEL COMPARISON ==========")
 
-    # =========================
-    # Quality Gate
-    # =========================
+    print(
+        f"Champion ROC-AUC: "
+        f"{champion_metrics['roc_auc']:.4f}"
+    )
 
-    if best["roc_auc"] < QUALITY_GATE_ROC_AUC:
+    print(
+        f"Candidate ROC-AUC: {best['roc_auc']:.4f}"
+    )
+
+    print(
+        f"Champion F1: "
+        f"{champion_metrics['f1_score']:.4f}"
+    )
+
+    print(
+        f"Candidate F1: {best['f1_score']:.4f}"
+    )
+
+    # Quality gate
+    minimum_roc_auc = max(
+        QUALITY_GATE_ROC_AUC,
+        champion_metrics["roc_auc"],
+    )
+
+    print("\n========== QUALITY GATE ==========")
+    print(f"Minimum required ROC-AUC: {minimum_roc_auc:.4f}")
+    print(f"Candidate ROC-AUC: {best['roc_auc']:.4f}")
+
+    if best["roc_auc"] < minimum_roc_auc:
 
         print("\nQUALITY GATE FAILED")
-        print(
-            "Existing model will be retained."
-        )
+        print("Candidate will not be registered.")
+        print("Production champion remains unchanged.")
+        print("Existing candidate artifacts remain unchanged.")
 
         return
 
     print("\nQUALITY GATE PASSED")
 
-    # =========================
-    # Register candidate
-    # =========================
+    # Register candidate in MLflow
+    print("\nRegistering candidate model...")
 
     best_model_info = model_infos[best["name"]]
 
-    model_uri = f"models:/{best_model_info.model_id}"
-
     registered_model = mlflow.register_model(
-        model_uri=model_uri,
+        model_uri=f"models:/{best_model_info.model_id}",
         name=REGISTERED_MODEL_NAME,
     )
 
-    # =========================
-    # Replace local model
-    # Only after successful registration
-    # =========================
-
-    best_model = models[best["name"]]
-
-    MODEL_PATH.parent.mkdir(
-        parents=True,
-        exist_ok=True,
+    # Save candidate locally, not production model
+    best_model = next(
+        model for name, model in models.items()
+        if name == best["name"]
     )
 
-    with tempfile.NamedTemporaryFile(
-        dir=MODEL_PATH.parent,
-        suffix=".pkl",
-        delete=False,
-    ) as temp_file:
-
-        temp_path = Path(temp_file.name)
-
-    try:
-        joblib.dump(best_model, temp_path)
-        temp_path.replace(MODEL_PATH)
-
-    finally:
-        if temp_path.exists():
-            temp_path.unlink()
-
-    VERSION_PATH.write_text(
-        str(registered_model.version)
+    save_candidate(
+        best_model,
+        registered_model.version,
     )
 
     print("\n===================================")
@@ -252,10 +351,16 @@ def main():
     print("===================================")
 
     print(f"Selected model: {best['name']}")
-    print(f"ROC-AUC: {best['roc_auc']:.4f}")
+    print(f"Champion version: {champion_version}")
+    print(f"Candidate ROC-AUC: {best['roc_auc']:.4f}")
+    print(f"Candidate F1: {best['f1_score']:.4f}")
     print(f"Registered model: {registered_model.name}")
     print(f"Registered version: {registered_model.version}")
-    print(f"Updated local model: {MODEL_PATH}")
+
+    print(f"Saved candidate: {CANDIDATE_MODEL_PATH}")
+    print(f"Saved candidate version: {CANDIDATE_VERSION_PATH}")
+
+    print("\nProduction model and champion alias were NOT changed.")
 
     print("===================================")
 

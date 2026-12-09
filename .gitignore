@@ -28,3 +28,5 @@ reports/
 .env
 .env.*
 !.env.example
+/candidate_model.pkl
+/candidate_model_version.txt

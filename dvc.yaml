@@ -7,5 +7,16 @@ stages:
       - src/preprocess.py
       - data/UCI_Credit_Card.csv
     outs:
+      - candidate_model.pkl
+      - candidate_model_version.txt
+
+  monitor:
+    cmd: python src/monitoring.py
+    deps:
+      - src/monitoring.py
+      - src/preprocess.py
+      - data/UCI_Credit_Card.csv
       - model.pkl
-      - model_version.txt
+    metrics:
+      - reports/monitoring_status.json:
+          cache: false
