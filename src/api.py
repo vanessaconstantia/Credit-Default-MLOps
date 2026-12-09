@@ -64,16 +64,13 @@ def get_model():
 # Prediction logging - Supabase
 # ==================================
 
+
 def save_prediction_log(
     input_features,
     prediction,
     probability,
     risk,
 ):
-
-    from dotenv import load_dotenv
-    load_dotenv()
-    
     database_url = os.getenv("DATABASE_URL")
 
     if not database_url:
@@ -214,6 +211,8 @@ def health():
 # Prediction
 # ==================================
 
+
+
 @app.post("/predict")
 def predict(application: CreditApplication):
 
@@ -238,6 +237,7 @@ def predict(application: CreditApplication):
         model.predict_proba(df)[0][1]
     )
 
+    # Determine risk
     risk = (
         "High Risk"
         if prediction == 1
@@ -245,15 +245,20 @@ def predict(application: CreditApplication):
     )
 
     # Save prediction to Supabase
-    save_prediction_log(
+    saved = save_prediction_log(
         input_features=application.model_dump(),
         prediction=prediction,
         probability=probability,
         risk=risk,
     )
 
+    if not saved:
+        logger.error("Prediction succeeded but logging failed")
+
     return {
         "prediction": prediction,
         "probability_default": round(probability, 4),
         "risk": risk,
     }
+
+
