@@ -1,35 +1,14 @@
-# Git and CI
-.git
-.github
-
-# DVC and datasets
-.dvc/
 data/
-
-# Development files
 notebooks/
 tests/
 *.ipynb
-
-# ML experiment artifacts
 mlruns/
 mlflow/
 reports/
-
-# Python cache
 __pycache__/
 *.pyc
 .pytest_cache/
-
-# Local environment
 .env
 .env.*
 .venv/
 venv/
-
-# Docker files (not needed by Vercel)
-Dockerfile
-docker-compose.yml
-
-# Documentation
-README.md
