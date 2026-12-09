@@ -7,7 +7,9 @@ from functools import lru_cache
 import joblib
 import pandas as pd
 import psycopg
+
 from psycopg.types.json import Jsonb
+from dotenv import load_dotenv
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -20,6 +22,8 @@ from src.preprocess import clean_data, feature_engineering
 # ==================================
 # Application configuration
 # ==================================
+
+load_dotenv()
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -42,6 +46,7 @@ MODEL_VERSION_PATH = BASE_DIR / "model_version.txt"
 
 @lru_cache(maxsize=1)
 def load_model():
+
     if not MODEL_PATH.is_file():
         raise FileNotFoundError(
             f"Model artifact not found: {MODEL_PATH}"
@@ -51,12 +56,16 @@ def load_model():
 
 
 def get_model():
+
     try:
         return load_model()
+
     except Exception as exc:
+        logger.exception("Failed to load model")
+
         raise HTTPException(
             status_code=503,
-            detail=f"Model is not available: {str(exc)}",
+            detail="Model is not available",
         ) from exc
 
 
@@ -64,29 +73,32 @@ def get_model():
 # Prediction logging - Supabase
 # ==================================
 
-
 def save_prediction_log(
     input_features,
     prediction,
     probability,
     risk,
 ):
+
     database_url = os.getenv("DATABASE_URL")
 
     if not database_url:
-        logger.error("DATABASE_URL is not configured")
+        logger.error(
+            "DATABASE_URL is not configured"
+        )
         return False
 
-    model_version = (
-        MODEL_VERSION_PATH.read_text().strip()
-        if MODEL_VERSION_PATH.is_file()
-        else "unknown"
-    )
-
     try:
+
+        model_version = (
+            MODEL_VERSION_PATH.read_text().strip()
+            if MODEL_VERSION_PATH.is_file()
+            else "unknown"
+        )
+
         with psycopg.connect(
             database_url,
-            connect_timeout=5,
+            connect_timeout=10,
             sslmode="require",
         ) as conn:
 
@@ -110,11 +122,19 @@ def save_prediction_log(
                 ),
             )
 
-        logger.info("Prediction successfully saved to database")
+        logger.info(
+            "Prediction successfully saved to Supabase"
+        )
+
         return True
 
-    except Exception:
-        logger.exception("Failed to save prediction log")
+    except Exception as exc:
+
+        logger.exception(
+            "Failed to save prediction log: %s",
+            str(exc),
+        )
+
         return False
 
 
@@ -136,6 +156,7 @@ app.mount(
 
 @app.get("/")
 def home():
+
     return FileResponse(
         FRONTEND_DIR / "index.html"
     )
@@ -146,6 +167,7 @@ def home():
 # ==================================
 
 class CreditApplication(BaseModel):
+
     LIMIT_BAL: float
     SEX: int
     EDUCATION: int
@@ -188,6 +210,7 @@ def health():
     )
 
     try:
+
         model = get_model()
 
         return {
@@ -198,6 +221,7 @@ def health():
         }
 
     except HTTPException as exc:
+
         return {
             "status": "unhealthy",
             "model_loaded": False,
@@ -211,11 +235,10 @@ def health():
 # Prediction
 # ==================================
 
-
-
 @app.post("/predict")
 def predict(application: CreditApplication):
 
+    # Load trained model
     model = get_model()
 
     # Convert request into DataFrame
@@ -237,12 +260,15 @@ def predict(application: CreditApplication):
         model.predict_proba(df)[0][1]
     )
 
-    # Determine risk
-    risk = (
-        "High Risk"
-        if prediction == 1
-        else "Low Risk"
-    )
+    # Determine risk classification
+    if probability >= 0.60:
+        risk = "High Risk"
+
+    elif probability >= 0.30:
+        risk = "Medium Risk"
+
+    else:
+        risk = "Low Risk"
 
     # Save prediction to Supabase
     saved = save_prediction_log(
@@ -252,13 +278,18 @@ def predict(application: CreditApplication):
         risk=risk,
     )
 
-    if not saved:
-        logger.error("Prediction succeeded but logging failed")
+    logger.info(
+        "Prediction result: prediction=%s, probability=%.4f, risk=%s, log_saved=%s",
+        prediction,
+        probability,
+        risk,
+        saved,
+    )
 
+    # Return prediction result
     return {
         "prediction": prediction,
         "probability_default": round(probability, 4),
         "risk": risk,
+        "log_saved": saved,
     }
-
-
