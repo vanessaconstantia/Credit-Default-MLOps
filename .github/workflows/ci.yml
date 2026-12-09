@@ -161,7 +161,7 @@ jobs:
 
           model = mlflow.sklearn.load_model(model_uri)
 
-          joblib.dump(model, "model.pkl")
+          joblib.dump(model, "model.pkl", compress=3)
 
           with open("model_version.txt", "w") as f:
               f.write(version)
