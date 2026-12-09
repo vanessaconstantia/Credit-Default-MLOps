@@ -232,44 +232,31 @@ def health():
 
 @app.get("/db-check")
 def db_check():
+    try:
+        with get_database_connection() as conn:
+            result = conn.execute(
+                """
+                SELECT
+                    current_database(),
+                    current_schema(),
+                    COUNT(*)
+                FROM public.prediction_logs
+                """
+            ).fetchone()
 
-    database_url = os.getenv("DATABASE_URL")
-
-    if not database_url:
         return {
-            "database_connected": False,
-            "message": "DATABASE_URL is missing"
+            "database_connected": True,
+            "database": result[0],
+            "schema": result[1],
+            "total_prediction_logs": result[2],
         }
 
-    try:
-        with psycopg.connect(
-            database_url,
-            connect_timeout=10,
-            sslmode="require",
-        ) as conn:
-
-        result = conn.execute("""
-                    SELECT
-                        current_database(),
-                        current_schema(),
-                        COUNT(*)
-                    FROM public.prediction_logs
-                """).fetchone()
-
-            return {
-                "database_connected": True,
-                "database": result[0],
-                "schema": result[1],
-                "total_prediction_logs": result[2],
-            }
-
-        except Exception:
-            logger.exception("Database diagnostic failed")
-
-            return {
-                "database_connected": False,
-                "message": "Database diagnostic failed"
-            }
+    except Exception:
+        logger.exception("Database diagnostic failed")
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection or query failed",
+        )
 
 # ==================================
 # Prediction
@@ -523,9 +510,7 @@ def health():
 def db_check():
 
     try:
-
         with get_database_connection() as conn:
-
             result = conn.execute(
                 """
                 SELECT
@@ -544,16 +529,12 @@ def db_check():
         }
 
     except Exception:
-
-        logger.exception(
-            "Database diagnostic failed"
-        )
+        logger.exception("Database diagnostic failed")
 
         raise HTTPException(
             status_code=503,
             detail="Database connection or query failed",
         )
-
 
 # ==========================================
 # PREDICTION ENDPOINT
