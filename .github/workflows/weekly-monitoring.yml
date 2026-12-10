@@ -157,6 +157,12 @@ jobs:
 
           python -m json.tool checkpoint.json > /dev/null
 
+          echo "Checking Supabase endpoint..."
+
+          curl -sS -o /dev/null \
+            -w "HTTP Status: %{http_code}\nRedirect URL: %{redirect_url}\n" \
+            "$SUPABASE_URL/rest/v1/"
+
           HTTP_CODE=$(curl \
             --silent \
             --show-error \
