@@ -66,6 +66,9 @@ reports/
 airflow/logs/
 airflow/airflow.db
 airflow/airflow.cfg
+airflow/
+airflow-venv/
+ml-venv/
 
 # ==========================================
 # Logs & Temporary Files
