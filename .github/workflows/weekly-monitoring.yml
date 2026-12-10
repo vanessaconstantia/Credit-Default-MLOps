@@ -144,6 +144,11 @@ jobs:
           print(json.dumps(payload))
           PY
 
+          echo "Generated checkpoint payload:"
+          cat checkpoint.json
+
+          python -m json.tool checkpoint.json
+
           HTTP_CODE=$(curl --location \
             --silent \
             --show-error \
