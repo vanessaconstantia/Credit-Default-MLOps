@@ -3,17 +3,36 @@ from pathlib import Path
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 
 
 STATUS_PATH = Path("reports/monitoring_status.json")
 RETRAIN_SCRIPT = Path("src/retraining.py")
+RETRAINING_STATUS_PATH = Path("reports/retraining_status.json")
+
+
+def save_retraining_status(status, message):
+    RETRAINING_STATUS_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    result = {
+        "status": status,
+        "message": message,
+        "checked_at": datetime.now(timezone.utc).isoformat()
+    }
+
+    with open(RETRAINING_STATUS_PATH, "w") as file:
+        json.dump(result, file, indent=4)
+
+    print(f"Retraining status: {status}")
 
 
 def main():
 
     print("\n========== CONDITIONAL RETRAINING ==========")
 
-    # Check monitoring status file
     if not STATUS_PATH.exists():
         raise FileNotFoundError(
             "Monitoring status file not found."
@@ -26,22 +45,26 @@ def main():
 
     print(f"Monitoring status: {status}")
 
-    # Handle insufficient data
-    if status == "INSUFFICIENT_DATA":
-        print("Insufficient data. Retraining skipped.")
+    skipped_statuses = {
+        "INSUFFICIENT_DATA": (
+            "SKIPPED_INSUFFICIENT_DATA",
+            "Insufficient data. Retraining skipped."
+        ),
+        "NORMAL": (
+            "SKIPPED_NORMAL",
+            "No significant drift. Retraining skipped."
+        ),
+        "WARNING": (
+            "SKIPPED_WARNING",
+            "Warning detected. Continue monitoring."
+        )
+    }
+
+    if status in skipped_statuses:
+        result_status, message = skipped_statuses[status]
+        save_retraining_status(result_status, message)
         return
 
-    # Normal status
-    if status == "NORMAL":
-        print("No significant drift. Retraining skipped.")
-        return
-
-    # Warning status
-    if status == "WARNING":
-        print("Warning detected. Continue monitoring.")
-        return
-
-    # Critical status
     if status == "CRITICAL":
 
         print("Critical drift detected.")
@@ -61,7 +84,6 @@ def main():
         )
 
         print("Retraining process completed.")
-
         return
 
     raise ValueError(

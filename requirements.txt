@@ -8,3 +8,5 @@ joblib
 cloudpickle
 psycopg[binary]>=3.2
 python-dotenv
+evidently
+mlflow

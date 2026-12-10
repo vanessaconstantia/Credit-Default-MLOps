@@ -1,32 +1,79 @@
+
+# ==========================================
+# OS & IDE
+# ==========================================
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ==========================================
+# Python
+# ==========================================
 __pycache__/
+*.py[cod]
+*.pyo
 .pytest_cache/
 .ipynb_checkpoints/
-mlruns/
-mlflow/
-# ML artifacts
-model.pkl
-model_version.txt
+*.egg-info/
+.python-version
 
-# Local MLflow
-mlflow.db
-mlruns/
-mlflow/
+# ==========================================
+# Virtual Environments
+# ==========================================
+venv/
+.venv/
+env/
+airflow-venv/
+ml-venv/
 
-# Local DVC config
-.dvc/config.local
-.dvc/config.local.save
-
-# Python cache
-__pycache__/
-*.pyc
-
-# Generated monitoring artifacts
-reports/
-.vercel
-.env*
+# ==========================================
+# Environment Variables & Secrets
+# ==========================================
 .env
 .env.*
 !.env.example
-/candidate_model.pkl
-/candidate_model_version.txt
+
+# ==========================================
+# MLflow
+# ==========================================
+mlruns/
+mlflow/
+mlflow.db
+
+# ==========================================
+# ML Model Artifacts
+# ==========================================
+model.pkl
+model_version.txt
+candidate_model.pkl
+candidate_model_version.txt
+
+# ==========================================
+# DVC Local Configuration
+# ==========================================
+.dvc/config.local
+.dvc/config.local.save
+
+# ==========================================
+# Generated Monitoring Reports
+# ==========================================
+reports/
+
+# ==========================================
+# Airflow Runtime
+# ==========================================
+airflow/logs/
+airflow/airflow.db
+airflow/airflow.cfg
+
+# ==========================================
+# Logs & Temporary Files
+# ==========================================
+*.log
+*.tmp
+
+# ==========================================
+# Deployment
+# ==========================================
+.vercel/

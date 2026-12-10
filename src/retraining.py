@@ -1,6 +1,8 @@
 
 from pathlib import Path
+from datetime import datetime, timezone
 import os
+import json
 import tempfile
 
 import joblib
@@ -35,6 +37,8 @@ DATA_PATH = Path("data/UCI_Credit_Card.csv")
 CANDIDATE_MODEL_PATH = Path("candidate_model.pkl")
 CANDIDATE_VERSION_PATH = Path("candidate_model_version.txt")
 
+RETRAINING_STATUS_PATH = Path("reports/retraining_status.json")
+
 EXPERIMENT_NAME = "Credit Default Prediction"
 REGISTERED_MODEL_NAME = "CreditDefaultBestModel"
 
@@ -49,6 +53,30 @@ mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
 mlflow.set_registry_uri(MLFLOW_TRACKING_URI)
 
 client = MlflowClient()
+
+
+# =========================
+# Retraining Status
+# =========================
+
+def save_retraining_status(status, message, details=None):
+
+    RETRAINING_STATUS_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    result = {
+        "status": status,
+        "message": message,
+        "details": details or {},
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    with open(RETRAINING_STATUS_PATH, "w") as file:
+        json.dump(result, file, indent=4)
+
+    print(f"Retraining status saved: {status}")
 
 
 # =========================
@@ -121,6 +149,11 @@ def main():
     print("\n===================================")
     print("       CONDITIONAL RETRAINING")
     print("===================================")
+
+    save_retraining_status(
+        "RUNNING",
+        "Model retraining process has started.",
+    )
 
     # Check dataset
     if not DATA_PATH.exists():
@@ -321,6 +354,18 @@ def main():
         print("Production champion remains unchanged.")
         print("Existing candidate artifacts remain unchanged.")
 
+        save_retraining_status(
+            "QUALITY_GATE_FAILED",
+            "Candidate did not meet the ROC-AUC quality gate.",
+            {
+                "champion_version": champion_version,
+                "champion_roc_auc": champion_metrics["roc_auc"],
+                "candidate_model": best["name"],
+                "candidate_roc_auc": best["roc_auc"],
+                "minimum_required_roc_auc": minimum_roc_auc,
+            },
+        )
+
         return
 
     print("\nQUALITY GATE PASSED")
@@ -344,6 +389,20 @@ def main():
     save_candidate(
         best_model,
         registered_model.version,
+    )
+
+    # Save successful registration status
+    save_retraining_status(
+        "REGISTERED",
+        "Candidate successfully registered in MLflow.",
+        {
+            "selected_model": best["name"],
+            "champion_version": champion_version,
+            "candidate_version": str(registered_model.version),
+            "candidate_roc_auc": best["roc_auc"],
+            "candidate_f1_score": best["f1_score"],
+            "production_champion_changed": False,
+        },
     )
 
     print("\n===================================")
