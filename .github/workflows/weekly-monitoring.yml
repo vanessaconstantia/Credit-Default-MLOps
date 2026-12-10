@@ -113,7 +113,6 @@ jobs:
           path: reports/
           if-no-files-found: error
       
-      
       - name: Update monitoring checkpoint
         if: steps.monitoring.outputs.status != 'INSUFFICIENT_DATA'
         env:
@@ -145,12 +144,24 @@ jobs:
           print(json.dumps(payload))
           PY
 
-          curl --fail-with-body --silent --show-error \
+          HTTP_CODE=$(curl --location \
+            --silent \
+            --show-error \
+            --output response.txt \
+            --write-out "%{http_code}" \
             --request PATCH \
             "$SUPABASE_URL/rest/v1/monitoring_state?id=eq.1" \
             --header "apikey: $SUPABASE_SECRET_KEY" \
             --header "Content-Type: application/json" \
             --header "Prefer: return=minimal" \
-            --data @checkpoint.json
+            --data @checkpoint.json)
+
+          echo "HTTP Status: $HTTP_CODE"
+          cat response.txt
+
+          if [ "$HTTP_CODE" != "204" ] && [ "$HTTP_CODE" != "200" ]; then
+            echo "Checkpoint update failed."
+            exit 1
+          fi
 
           echo "Monitoring checkpoint successfully updated."
