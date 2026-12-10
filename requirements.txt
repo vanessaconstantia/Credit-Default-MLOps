@@ -3,7 +3,7 @@ uvicorn
 pydantic
 pandas
 numpy
-scikit-learn
+scikit-learn==1.9.0
 joblib
 cloudpickle
 psycopg[binary]>=3.2
