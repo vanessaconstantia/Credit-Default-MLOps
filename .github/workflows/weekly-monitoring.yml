@@ -113,14 +113,19 @@ jobs:
           path: reports/
           if-no-files-found: error
       
+
       - name: Update monitoring checkpoint
         if: steps.monitoring.outputs.status != 'INSUFFICIENT_DATA'
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: |
+          set -e
+
           test -n "$SUPABASE_URL"
           test -n "$SUPABASE_SECRET_KEY"
+
+          SUPABASE_URL="${SUPABASE_URL%/}"
 
           python - <<'PY' > checkpoint.json
           import json
@@ -144,12 +149,15 @@ jobs:
           print(json.dumps(payload))
           PY
 
-          echo "Generated checkpoint payload:"
+          echo "Checkpoint file size:"
+          wc -c checkpoint.json
+
+          echo "Checkpoint payload:"
           cat checkpoint.json
 
-          python -m json.tool checkpoint.json
+          python -m json.tool checkpoint.json > /dev/null
 
-          HTTP_CODE=$(curl --location \
+          HTTP_CODE=$(curl \
             --silent \
             --show-error \
             --output response.txt \
@@ -157,9 +165,10 @@ jobs:
             --request PATCH \
             "$SUPABASE_URL/rest/v1/monitoring_state?id=eq.1" \
             --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SECRET_KEY" \
             --header "Content-Type: application/json" \
             --header "Prefer: return=minimal" \
-            --data @checkpoint.json)
+            --data-binary @checkpoint.json)
 
           echo "HTTP Status: $HTTP_CODE"
           cat response.txt
