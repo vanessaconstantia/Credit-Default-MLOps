@@ -44,7 +44,7 @@ def test_save_insufficient_data_status(tmp_path, monkeypatch):
         result = json.load(file)
 
     assert result["status"] == "INSUFFICIENT_DATA"
-    assert result["monitoring_type"] == "weekly"
+    assert result["monitoring_type"] == "event_driven_batch"
     assert result["total_production_records"] == record_count
     assert result["minimum_required_records"] == MINIMUM_RECORDS
 
