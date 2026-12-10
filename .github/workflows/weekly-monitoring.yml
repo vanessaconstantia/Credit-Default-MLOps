@@ -4,7 +4,6 @@ name: Weekly Credit Default Monitoring
 on:
   schedule:
     - cron: "0 17 * * 0"
-
   workflow_dispatch:
 
 permissions:
@@ -42,9 +41,29 @@ jobs:
           dvc remote modify --local dagshub user "$DAGSHUB_USERNAME"
           dvc remote modify --local dagshub password "$DAGSHUB_TOKEN"
 
-      - name: Pull DVC data and model artifacts
+      - name: Pull DVC data
         run: |
           dvc pull -r dagshub
+
+      - name: Download production champion from MLflow
+        env:
+          MLFLOW_TRACKING_URI: https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow
+          MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          python - <<'PY'
+          import mlflow
+          import mlflow.sklearn
+          import joblib
+
+          model = mlflow.sklearn.load_model(
+              "models:/CreditDefaultBestModel@champion"
+          )
+
+          joblib.dump(model, "model.pkl", compress=3)
+
+          print("Production champion downloaded successfully.")
+          PY
 
       - name: Run weekly monitoring
         env:
@@ -57,8 +76,7 @@ jobs:
       - name: Run conditional retraining
         env:
           PYTHONPATH: .
-          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
-          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+          MLFLOW_TRACKING_URI: https://dagshub.com/vanessaconstantia/Credit-Default-MLOps.mlflow
           MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
           MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
