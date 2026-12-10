@@ -32,7 +32,53 @@ STATUS_PATH = Path("reports/monitoring_status.json")
 WARNING_THRESHOLD = 0.20
 CRITICAL_THRESHOLD = 0.30
 
+BATCH_SIZE = 50
 MINIMUM_RECORDS = 30
+
+
+# ==================================
+# Database connection
+# ==================================
+
+def get_database_connection():
+
+    database_url = os.getenv("DATABASE_URL")
+
+    if not database_url:
+        raise EnvironmentError(
+            "DATABASE_URL is not configured."
+        )
+
+    return psycopg.connect(
+        database_url,
+        connect_timeout=10,
+        sslmode="require"
+    )
+
+
+# ==================================
+# Load checkpoint
+# ==================================
+
+def load_checkpoint():
+
+    query = """
+        SELECT
+            last_successful_monitoring_at,
+            last_successful_prediction_id
+        FROM public.monitoring_state
+        WHERE id = 1
+    """
+
+    with get_database_connection() as conn:
+        checkpoint = conn.execute(query).fetchone()
+
+    if not checkpoint:
+        raise ValueError(
+            "Monitoring checkpoint not found."
+        )
+
+    return checkpoint[0], checkpoint[1]
 
 
 # ==================================
@@ -69,44 +115,87 @@ def load_reference_data():
 
 
 # ==================================
-# Load production data from Supabase
+# Load next production batch
 # ==================================
 
 def load_production_data():
 
-    database_url = os.getenv("DATABASE_URL")
+    last_timestamp, last_prediction_id = (
+        load_checkpoint()
+    )
 
-    if not database_url:
-        raise EnvironmentError(
-            "DATABASE_URL is not configured."
+    if last_prediction_id is None:
+
+        query = """
+            SELECT
+                id,
+                created_at,
+                input_features
+            FROM public.prediction_logs
+            WHERE created_at > %s
+            ORDER BY created_at ASC, id ASC
+            LIMIT %s
+        """
+
+        params = (
+            last_timestamp,
+            BATCH_SIZE
         )
 
-    query = """
-        SELECT input_features, created_at
-        FROM public.prediction_logs
-        WHERE created_at >= NOW() - INTERVAL '7 days'
-        ORDER BY created_at DESC
-    """
+    else:
 
-    with psycopg.connect(
-        database_url,
-        connect_timeout=10,
-        sslmode="require"
-    ) as conn:
+        query = """
+            SELECT
+                id,
+                created_at,
+                input_features
+            FROM public.prediction_logs
+            WHERE (created_at, id) > (%s, %s)
+            ORDER BY created_at ASC, id ASC
+            LIMIT %s
+        """
 
-        rows = conn.execute(query).fetchall()
+        params = (
+            last_timestamp,
+            last_prediction_id,
+            BATCH_SIZE
+        )
+
+    with get_database_connection() as conn:
+        rows = conn.execute(
+            query,
+            params
+        ).fetchall()
 
     if not rows:
-        return pd.DataFrame()
+        return pd.DataFrame(), None
 
-    records = [
-        row[0] for row in rows
-    ]
+    batch = pd.DataFrame(
+        [
+            {
+                "id": row[0],
+                "created_at": row[1],
+                "input_features": row[2]
+            }
+            for row in rows
+        ]
+    )
 
-    current_data = pd.DataFrame(records)
+    # Save the final record position.
+    batch_checkpoint = {
+        "last_successful_prediction_id": str(
+            batch.iloc[-1]["id"]
+        ),
+        "last_successful_monitoring_at": (
+            batch.iloc[-1]["created_at"].isoformat()
+        )
+    }
+
+    current_data = pd.DataFrame(
+        batch["input_features"].tolist()
+    )
 
     # Apply the same category cleaning used in training.
-    # Do not drop duplicate production requests.
     current_data["EDUCATION"] = (
         current_data["EDUCATION"].replace({
             0: 4,
@@ -122,9 +211,11 @@ def load_production_data():
     )
 
     # Apply the same feature engineering used in training.
-    current_data = feature_engineering(current_data)
+    current_data = feature_engineering(
+        current_data
+    )
 
-    return current_data
+    return current_data, batch_checkpoint
 
 
 # ==================================
@@ -230,54 +321,63 @@ def determine_status(drift_percentage):
 
 
 # ==================================
-# Save insufficient data status
+# Save monitoring status
 # ==================================
 
-def save_insufficient_data_status(record_count):
+def save_status(status_data):
 
     REPORT_PATH.parent.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    monitoring_status = {
+    with open(STATUS_PATH, "w") as file:
+        json.dump(
+            status_data,
+            file,
+            indent=4
+        )
+
+
+# ==================================
+# Save insufficient data status
+# ==================================
+
+def save_insufficient_data_status(record_count):
+
+    save_status({
         "status": "INSUFFICIENT_DATA",
-        "monitoring_type": "weekly",
+        "monitoring_type": "event_driven_batch",
         "data_source": "supabase_prediction_logs",
         "reference_source": "UCI_Credit_Card.csv",
         "total_production_records": record_count,
+        "batch_size": BATCH_SIZE,
         "minimum_required_records": MINIMUM_RECORDS,
+        "checkpoint_updated": False,
         "message": (
-            "Not enough production records "
-            "to perform reliable drift monitoring."
+            "Not enough new prediction records "
+            "to perform drift monitoring."
         ),
         "checked_at": datetime.now(
             timezone.utc
         ).isoformat()
-    }
-
-    with open(STATUS_PATH, "w") as file:
-        json.dump(
-            monitoring_status,
-            file,
-            indent=4
-        )
+    })
 
     REPORT_PATH.write_text(
         """
         <html>
         <body>
-        <h1>Weekly Credit Default Monitoring</h1>
+        <h1>Credit Default Monitoring</h1>
         <h2>INSUFFICIENT DATA</h2>
-        <p>Not enough production prediction records.</p>
+        <p>Not enough new prediction records.</p>
         </body>
         </html>
         """
     )
 
     print(
-        f"Insufficient production data: "
-        f"{record_count}/{MINIMUM_RECORDS}"
+        f"Insufficient data: "
+        f"{record_count}/{BATCH_SIZE}"
     )
 
 
@@ -291,18 +391,19 @@ def main():
 
     reference_data, model = load_reference_data()
 
-    print("Loading production data from Supabase...")
+    print("Loading next production batch...")
 
-    current_data = load_production_data()
+    current_data, batch_checkpoint = (
+        load_production_data()
+    )
 
     record_count = len(current_data)
 
     print(
-        f"Production records from last 7 days: "
-        f"{record_count}"
+        f"New production records: {record_count}"
     )
 
-    if record_count < MINIMUM_RECORDS:
+    if record_count < BATCH_SIZE:
 
         save_insufficient_data_status(
             record_count
@@ -310,7 +411,7 @@ def main():
 
         return
 
-    # Align production feature columns with training.
+    # Align production features with training.
     current_data = current_data.reindex(
         columns=reference_data.columns
     )
@@ -368,32 +469,32 @@ def main():
 
     monitoring_status = {
         "status": status,
-        "monitoring_type": "weekly",
+        "monitoring_type": "event_driven_batch",
         "data_source": "supabase_prediction_logs",
         "reference_source": "UCI_Credit_Card.csv",
         "total_production_records": record_count,
+        "batch_size": BATCH_SIZE,
         "total_columns": drift_results["total_columns"],
         "drifted_columns": drift_results["drifted_count"],
         "drift_percentage": round(
             drift_percentage, 4
         ),
-        "drifted_features": drift_results["drifted_features"],
+        "drifted_features": (
+            drift_results["drifted_features"]
+        ),
         "thresholds": {
             "warning": WARNING_THRESHOLD,
             "critical": CRITICAL_THRESHOLD
         },
+        "batch_checkpoint": batch_checkpoint,
+        "checkpoint_updated": False,
         "checked_at": datetime.now(
             timezone.utc
         ).isoformat(),
         "report_path": str(REPORT_PATH)
     }
 
-    with open(STATUS_PATH, "w") as file:
-        json.dump(
-            monitoring_status,
-            file,
-            indent=4
-        )
+    save_status(monitoring_status)
 
     print("\n========== MONITORING SUMMARY ==========")
     print(f"Production records: {record_count}")

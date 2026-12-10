@@ -4,7 +4,12 @@ name: Weekly Credit Default Monitoring
 on:
   schedule:
     - cron: "0 17 * * 0"
+
   workflow_dispatch:
+
+  repository_dispatch:
+    types:
+      - new_prediction_batch
 
 permissions:
   contents: read
@@ -66,12 +71,22 @@ jobs:
           PY
 
       - name: Run weekly monitoring
+        id: monitoring
         env:
           PYTHONPATH: .
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           test -n "$DATABASE_URL"
           python src/monitoring.py
+
+          STATUS=$(python -c "
+          import json
+          with open('reports/monitoring_status.json') as f:
+              print(json.load(f)['status'])
+          ")
+
+          echo "status=$STATUS" >> "$GITHUB_OUTPUT"
+          echo "Monitoring status: $STATUS"
 
       - name: Run conditional retraining
         env:
@@ -92,3 +107,45 @@ jobs:
           name: weekly-monitoring-reports
           path: reports/
           if-no-files-found: error
+      
+      
+      - name: Update monitoring checkpoint
+        if: steps.monitoring.outputs.status != 'INSUFFICIENT_DATA'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          test -n "$SUPABASE_URL"
+          test -n "$SUPABASE_SECRET_KEY"
+
+          python - <<'PY' > checkpoint.json
+          import json
+
+          with open("reports/monitoring_status.json") as f:
+              status = json.load(f)
+
+          checkpoint = status["batch_checkpoint"]
+
+          payload = {
+              "last_successful_monitoring_at": checkpoint[
+                  "last_successful_monitoring_at"
+              ],
+              "last_successful_prediction_id": checkpoint[
+                  "last_successful_prediction_id"
+              ],
+              "monitoring_status": status["status"],
+              "last_triggered_at": None
+          }
+
+          print(json.dumps(payload))
+          PY
+
+          curl --fail-with-body --silent --show-error \
+            --request PATCH \
+            "$SUPABASE_URL/rest/v1/monitoring_state?id=eq.1" \
+            --header "apikey: $SUPABASE_SECRET_KEY" \
+            --header "Content-Type: application/json" \
+            --header "Prefer: return=minimal" \
+            --data @checkpoint.json
+
+          echo "Monitoring checkpoint successfully updated."
